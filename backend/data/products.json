@@ -17,13 +17,13 @@
       "https://images.unsplash.com/photo-1503899036084-c55cdd92da26?w=1200&auto=format&fit=crop&q=80",
       "https://images.unsplash.com/photo-1578637387939-43c525550085?w=1200&auto=format&fit=crop&q=80"
     ],
-    "currency": "JPY",
-    "originalPrice": 85000,
+    "currency": "CNY",
+    "originalPrice": 4200,
     "isMemberDiscount": true,
     "discountRate": 0.88,
-    "memberPrice": 74800,
-    "overtimeRate": 5000,
-    "extraKmRate": 300,
+    "memberPrice": 3696,
+    "overtimeRate": 260,
+    "extraKmRate": 15,
     "vehicleModels": [
       "丰田埃尔法 VIP 7座",
       "雷克萨斯 LM500h"
@@ -76,7 +76,7 @@
     ],
     "priceExcluded": [
       "个人餐食及景点门票费用",
-      "超时服务费 (超过10小时按 5,000 円/小时计)"
+      "超时服务费 (超过10小时按 260 元/小时计)"
     ],
     "cancelPolicy": "出行前 48 小时可免费取消；24-48 小时收取 50% 违约金；24 小时以内取消不退款。",
     "status": "active",
@@ -103,13 +103,13 @@
       "https://images.unsplash.com/photo-1545569341-9eb8b30979d9?w=1200&auto=format&fit=crop&q=80",
       "https://images.unsplash.com/photo-1509198397868-475647b2a1e5?w=1200&auto=format&fit=crop&q=80"
     ],
-    "currency": "JPY",
-    "originalPrice": 88000,
+    "currency": "CNY",
+    "originalPrice": 4300,
     "isMemberDiscount": true,
     "discountRate": 0.88,
-    "memberPrice": 77440,
-    "overtimeRate": 5000,
-    "extraKmRate": 300,
+    "memberPrice": 3784,
+    "overtimeRate": 260,
+    "extraKmRate": 15,
     "vehicleModels": [
       "丰田世纪 Century VIP",
       "丰田埃尔法 VIP 7座"
@@ -162,7 +162,7 @@
     ],
     "priceExcluded": [
       "个人餐食及景点门票费用",
-      "超时服务费"
+      "超时服务费 (超过10小时按 260 元/小时计)"
     ],
     "cancelPolicy": "出发前 48 小时可免费取消。",
     "status": "active",
@@ -189,13 +189,13 @@
       "https://images.unsplash.com/photo-1542051841857-5f90071e7989?w=1200&auto=format&fit=crop&q=80",
       "https://images.unsplash.com/photo-1536098561742-ca998e48cbcc?w=1200&auto=format&fit=crop&q=80"
     ],
-    "currency": "JPY",
-    "originalPrice": 75000,
+    "currency": "CNY",
+    "originalPrice": 3600,
     "isMemberDiscount": true,
     "discountRate": 0.88,
-    "memberPrice": 66000,
-    "overtimeRate": 5000,
-    "extraKmRate": 300,
+    "memberPrice": 3168,
+    "overtimeRate": 260,
+    "extraKmRate": 15,
     "vehicleModels": [
       "雷克萨斯 LM500h 四座御爵版",
       "丰田埃尔法 VIP 7座"
@@ -246,7 +246,8 @@
       "停车费与司导服务费"
     ],
     "priceExcluded": [
-      "个人餐食消费与门票"
+      "个人餐食消费与门票",
+      "超时服务费"
     ],
     "cancelPolicy": "出发前 48 小时可免费取消。",
     "status": "active",
@@ -273,13 +274,13 @@
       "https://images.unsplash.com/photo-1518005020951-eccb494ad742?w=1200&auto=format&fit=crop&q=80",
       "https://images.unsplash.com/photo-1578637387939-43c525550085?w=1200&auto=format&fit=crop&q=80"
     ],
-    "currency": "JPY",
-    "originalPrice": 98000,
+    "currency": "CNY",
+    "originalPrice": 4800,
     "isMemberDiscount": true,
     "discountRate": 0.88,
-    "memberPrice": 86240,
-    "overtimeRate": 6000,
-    "extraKmRate": 350,
+    "memberPrice": 4224,
+    "overtimeRate": 300,
+    "extraKmRate": 18,
     "vehicleModels": [
       "丰田海狮 VIP 商务舱 9座",
       "丰田埃尔法 4WD 四驱版"
@@ -331,7 +332,8 @@
       "专业司导服务"
     ],
     "priceExcluded": [
-      "个人餐食及门票"
+      "个人餐食及门票",
+      "超时服务费"
     ],
     "cancelPolicy": "出发前 48 小时可免费取消。",
     "status": "active",
@@ -357,13 +359,13 @@
       "https://images.unsplash.com/photo-1436491865332-7a61a109cc05?w=1200&auto=format&fit=crop&q=80",
       "https://images.unsplash.com/photo-1540959733332-eab4deabeeaf?w=1200&auto=format&fit=crop&q=80"
     ],
-    "currency": "JPY",
-    "originalPrice": 45000,
+    "currency": "CNY",
+    "originalPrice": 2200,
     "isMemberDiscount": true,
     "discountRate": 0.88,
-    "memberPrice": 39600,
-    "overtimeRate": 5000,
-    "extraKmRate": 300,
+    "memberPrice": 1936,
+    "overtimeRate": 260,
+    "extraKmRate": 15,
     "vehicleModels": [
       "丰田埃尔法 VIP 7座",
       "考斯特 VIP 豪华商务"

@@ -12,7 +12,7 @@ export interface WalletItem {
   userType?: 'member' | 'staff'
   status?: 'active' | 'inactive'
   createdAt?: string
-  balance: number // 当前储值可用总额 (单位: 円 JPY)
+  balance: number // 当前储值可用总额 (单位: 元 CNY)
   baseBalance: number // 本金余额
   bonusBalance: number // 赠送金余额
   totalRecharged: number // 历史累计充值本金
@@ -28,8 +28,8 @@ export interface WalletItem {
 export interface RechargeTier {
   id: string
   name: string
-  amount: number // 充值金额 (円)
-  bonus: number // 赠送金额 (円)
+  amount: number // 充值金额 (元)
+  bonus: number // 赠送金额 (元)
   currency: string
   rmbEstimate: string // 人民币预估折算
   tag?: string

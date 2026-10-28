@@ -61,21 +61,20 @@
             </view>
           </view>
 
-          <!-- 余额展示 -->
+          <!-- 余额展示 (纯人民币 CNY 结算) -->
           <view class="card-balance-block">
-            <text class="balance-label">储值账户可用总额</text>
+            <text class="balance-label">储值账户可用总额 (CNY)</text>
             <view class="balance-num-row">
-              <text class="balance-currency">円</text>
+              <text class="balance-currency">¥</text>
               <text class="balance-amount">{{ Number(wallet.balance || 0).toLocaleString() }}</text>
-              <text class="balance-estimate">约合 ¥{{ (Number(wallet.balance || 0) * 0.048).toFixed(0) }} RMB</text>
             </view>
           </view>
 
           <!-- 卡片底部信息 -->
           <view class="card-bottom-row">
             <view class="card-sub-info">
-              <text class="sub-info-label">本金余额：{{ Number(wallet.baseBalance || 0).toLocaleString() }} 円</text>
-              <text class="sub-info-label">礼遇赠金：{{ Number(wallet.bonusBalance || 0).toLocaleString() }} 円</text>
+              <text class="sub-info-label">本金：¥{{ Number(wallet.baseBalance || 0).toLocaleString() }}</text>
+              <text class="sub-info-label">赠金：¥{{ Number(wallet.bonusBalance || 0).toLocaleString() }}</text>
             </view>
             <view class="card-discount-tag">{{ isVipTier ? '全单 8.8 折专享' : '标准费率' }}</view>
           </view>

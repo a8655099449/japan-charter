@@ -135,7 +135,7 @@ export const mockMenus: MenuItem[] = [
       },
       {
         id: 'MENU-003-2',
-        title: '多币种对账单 (CNY/JPY)',
+        title: '对账结算单 (CNY)',
         path: '/finance/settlements',
         component: '@/features/finance/settlements/index.tsx',
         icon: 'FileSpreadsheet',

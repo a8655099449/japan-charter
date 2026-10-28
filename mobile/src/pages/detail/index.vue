@@ -26,15 +26,15 @@
           <view class="price-banner">
             <view class="price-left">
               <view class="price-row">
-                <text class="price-currency">円</text>
+                <text class="price-currency">¥</text>
                 <text class="price-main">{{ Number(product.memberPrice || product.originalPrice).toLocaleString() }}</text>
                 <text class="vip-tag">黑金8.8折</text>
               </view>
-              <text class="price-del">官方原价 {{ Number(product.originalPrice).toLocaleString() }} 円</text>
+              <text class="price-del">官方原价 ¥{{ Number(product.originalPrice).toLocaleString() }}</text>
             </view>
             <view class="save-tip-box">
               <text class="save-text">为会员立省</text>
-              <text class="save-num">¥{{ (Number(product.originalPrice - product.memberPrice) * 0.048).toFixed(0) }} RMB</text>
+              <text class="save-num">¥{{ Number((product.originalPrice || 0) - (product.memberPrice || 0)).toLocaleString() }}</text>
             </view>
           </view>
         </view>
@@ -57,7 +57,7 @@
             </view>
             <view class="spec-item">
               <text class="spec-k">超时费用</text>
-              <text class="spec-v">{{ product.overtimeRate || 5000 }} 円 / 小时</text>
+              <text class="spec-v">¥{{ product.overtimeRate || 260 }} / 小时</text>
             </view>
           </view>
 
@@ -122,11 +122,11 @@
     <!-- 底部常驻预订栏 -->
     <view class="detail-bottom-bar">
       <view class="bar-concierge-btn" @tap="openConcierge">
-        <text class="btn-icon">🛎</text>
+        <image class="bar-concierge-icon" :src="linearConcierge" mode="aspectFit" />
         <text class="btn-label">专属管家</text>
       </view>
       <view class="bar-book-btn" @tap="handleBook">
-        <text class="book-btn-text">立即预约包车 · {{ Number(product.memberPrice || product.originalPrice).toLocaleString() }} 円</text>
+        <text class="book-btn-text">立即预约包车 · ¥{{ Number(product.memberPrice || product.originalPrice).toLocaleString() }}</text>
       </view>
     </view>
   </view>
@@ -139,6 +139,9 @@ import { productsApi } from '../../utils/api'
 
 const productId = ref<string>('')
 const product = ref<any>({})
+
+const linearConcierge =
+  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23111111' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 18v-6a9 9 0 0 1 18 0v6'/%3E%3Cpath d='M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z'/%3E%3C/svg%3E"
 
 const galleryImages = computed(() => {
   if (Array.isArray(product.value.images) && product.value.images.length > 0) {
@@ -509,8 +512,10 @@ const handleBook = () => {
   cursor: pointer;
 }
 
-.btn-icon {
-  font-size: 18px;
+.bar-concierge-icon {
+  width: 20px;
+  height: 20px;
+  margin-bottom: 2px;
 }
 
 .btn-label {

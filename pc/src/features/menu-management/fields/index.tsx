@@ -462,10 +462,10 @@ export function FieldsManagement() {
   const optionFormFields: UnifiedFormField<FieldOptionItem>[] = [
     {
       name: 'label',
-      label: '选项显示标签 (中文/日文)',
+      label: '选项显示标签 (展示名称)',
       type: 'text',
       required: true,
-      placeholder: '例如: 日元 (JPY) / 日语 N1 (母语级)',
+      placeholder: '例如: 人民币 (CNY) / 日语 N1 (母语级)',
       span: 1,
     },
     {
@@ -473,7 +473,7 @@ export function FieldsManagement() {
       label: '存储键值 (Value)',
       type: 'text',
       required: true,
-      placeholder: '例如: JPY / N1',
+      placeholder: '例如: CNY / N1',
       span: 1,
     },
     {

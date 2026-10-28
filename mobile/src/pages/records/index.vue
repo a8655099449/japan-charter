@@ -43,7 +43,7 @@
               </view>
               <view class="record-amount-col">
                 <text class="amount-val" :class="item.type">
-                  {{ item.type === 'consume' ? '-' : '+' }}{{ Number(item.amount).toLocaleString() }} 円
+                  {{ item.type === 'consume' ? '-' : '+' }}¥{{ Number(item.amount).toLocaleString() }}
                 </text>
               </view>
             </view>
@@ -53,7 +53,7 @@
                 <text class="meta-order" v-if="item.orderNo">单号：{{ item.orderNo }}</text>
                 <text class="meta-time">{{ formatTime(item.createdAt) }}</text>
               </view>
-              <text class="balance-after-text">变动后余额：{{ Number(item.balanceAfter || 0).toLocaleString() }} 円</text>
+              <text class="balance-after-text">变动后余额：¥{{ Number(item.balanceAfter || 0).toLocaleString() }}</text>
             </view>
           </view>
         </view>

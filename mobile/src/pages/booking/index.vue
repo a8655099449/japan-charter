@@ -12,7 +12,7 @@
               <text class="summary-type">10小时日租包车</text>
             </view>
             <view class="summary-price-row">
-              <text class="summary-price-num">{{ Number(product.memberPrice || product.originalPrice).toLocaleString() }} 円</text>
+              <text class="summary-price-num">¥{{ Number(product.memberPrice || product.originalPrice).toLocaleString() }}</text>
               <text class="summary-vip-pill">黑金8.8折</text>
             </view>
           </view>
@@ -91,17 +91,17 @@
 
           <view class="fee-row">
             <text class="fee-label">官方标准资费</text>
-            <text class="fee-value">{{ Number(product.originalPrice || 85000).toLocaleString() }} 円</text>
+            <text class="fee-value">¥{{ Number(product.originalPrice || 4200).toLocaleString() }}</text>
           </view>
 
           <view class="fee-row">
             <text class="fee-label">黑金会员尊享 8.8 折立减</text>
-            <text class="fee-value discount">-{{ Number((product.originalPrice || 85000) - payAmount).toLocaleString() }} 円</text>
+            <text class="fee-value discount">-¥{{ Number((product.originalPrice || 4200) - payAmount).toLocaleString() }}</text>
           </view>
 
           <view class="fee-row total">
             <text class="fee-label bold">本次实付金额</text>
-            <text class="fee-value total-num">{{ payAmount.toLocaleString() }} 円</text>
+            <text class="fee-value total-num">¥{{ payAmount.toLocaleString() }}</text>
           </view>
 
           <!-- 支付方式选择 -->
@@ -124,10 +124,10 @@
                     <text class="method-badge">推荐 · 秒级确认</text>
                   </view>
                   <text class="method-sub" v-if="walletBalance >= payAmount">
-                    当前可用余额：{{ walletBalance.toLocaleString() }} 円（抵扣后剩余 {{ (walletBalance - payAmount).toLocaleString() }} 円）
+                    当前可用余额：¥{{ walletBalance.toLocaleString() }}（抵扣后剩余 ¥{{ (walletBalance - payAmount).toLocaleString() }}）
                   </text>
                   <text class="method-sub alert" v-else>
-                    当前可用余额：{{ walletBalance.toLocaleString() }} 円（余额不足，需在线充值）
+                    当前可用余额：¥{{ walletBalance.toLocaleString() }}（余额不足，需在线充值）
                   </text>
                 </view>
               </view>
@@ -147,7 +147,7 @@
                   <view class="method-title-row">
                     <text class="method-title">微信支付 (WeChat Pay)</text>
                   </view>
-                  <text class="method-sub">约合 ¥{{ (payAmount * 0.048).toFixed(0) }} RMB · 实时外币清算</text>
+                  <text class="method-sub">官方跨境安全直连 · 人民币实时结算</text>
                 </view>
               </view>
             </view>
@@ -161,7 +161,7 @@
       <view class="bar-total-info">
         <text class="bar-total-label">应付总额</text>
         <view class="bar-total-row">
-          <text class="bar-currency">円</text>
+          <text class="bar-currency">¥</text>
           <text class="bar-amount">{{ payAmount.toLocaleString() }}</text>
         </view>
       </view>
@@ -185,7 +185,7 @@
           <text class="detail-row">行程线路：{{ product.title }}</text>
           <text class="detail-row">出行日期：{{ formData.date }}</text>
           <text class="detail-row">乘车人数：{{ formData.passengers }} 位</text>
-          <text class="detail-row">结算金额：{{ payAmount.toLocaleString() }} 円 (已全额抵扣)</text>
+          <text class="detail-row">结算金额：¥{{ payAmount.toLocaleString() }} (已全额抵扣)</text>
           <text class="detail-row">指派司导：{{ selectedDriverName || '系统已指派金牌组长司导' }}</text>
         </view>
 
@@ -241,7 +241,7 @@ const walletBalance = computed(() => Number(wallet.value.balance || 0))
 const payAmount = computed(() => {
   if (product.value.memberPrice) return Number(product.value.memberPrice)
   if (product.value.originalPrice) return Math.round(Number(product.value.originalPrice) * 0.88)
-  return 74800
+  return 3696
 })
 
 onLoad(async (query: any) => {
@@ -338,7 +338,7 @@ const selectPayMethod = (method: 'balance' | 'wechat') => {
   if (method === 'balance' && walletBalance.value < payAmount.value) {
     uni.showModal({
       title: '储值余额不足',
-      content: `当前可用储值余额为 ${walletBalance.value.toLocaleString()} 円，应付金额为 ${payAmount.value.toLocaleString()} 円。是否前往会员中心进行充值？`,
+      content: `当前可用储值余额为 ¥${walletBalance.value.toLocaleString()}，应付金额为 ¥${payAmount.value.toLocaleString()}。是否前往会员中心进行充值？`,
       confirmText: '立即充值',
       success: (res) => {
         if (res.confirm) {
@@ -391,7 +391,7 @@ const handleSubmitOrder = async () => {
       // 弹窗提示方案一 Mock 支付或调起原生支付
       uni.showModal({
         title: '微信支付收银台',
-        content: `需支付 ${payAmount.value.toLocaleString()} 円 (约合 ¥${(payAmount.value * 0.048).toFixed(0)} RMB)。点击确定即可完成测试支付确认。`,
+        content: `需支付 ¥${payAmount.value.toLocaleString()} 元。点击确定即可完成测试支付确认。`,
         confirmText: '确认支付',
         cancelText: '取消',
         success: async (modalRes) => {

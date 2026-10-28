@@ -62,10 +62,10 @@ export class CreateProductDto {
   @IsArray()
   images?: string[]
 
-  @ApiPropertyOptional({ description: '币种', default: 'JPY', enum: ['JPY', 'CNY'] })
+  @ApiPropertyOptional({ description: '币种', default: 'CNY', enum: ['CNY', 'CNY'] })
   @IsOptional()
-  @IsIn(['JPY', 'CNY'])
-  currency?: 'JPY' | 'CNY'
+  @IsIn(['CNY', 'CNY'])
+  currency?: 'CNY' | 'CNY'
 
   @ApiProperty({ description: '基准门市原价', example: 85000 })
   @IsNumber()
@@ -193,10 +193,10 @@ export class UpdateProductDto {
   @IsArray()
   images?: string[]
 
-  @ApiPropertyOptional({ description: '币种', enum: ['JPY', 'CNY'] })
+  @ApiPropertyOptional({ description: '币种', enum: ['CNY', 'CNY'] })
   @IsOptional()
-  @IsIn(['JPY', 'CNY'])
-  currency?: 'JPY' | 'CNY'
+  @IsIn(['CNY', 'CNY'])
+  currency?: 'CNY' | 'CNY'
 
   @ApiPropertyOptional({ description: '基准门市原价' })
   @IsOptional()

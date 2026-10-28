@@ -2,12 +2,12 @@ import { IsNumber, IsString, IsNotEmpty, IsOptional, Min } from 'class-validator
 import { ApiProperty } from '@nestjs/swagger'
 
 export class CreateRechargeDto {
-  @ApiProperty({ description: '充值本金金额 (円/JPY)', example: 500000 })
+  @ApiProperty({ description: '充值本金金额 (元/CNY)', example: 500000 })
   @IsNumber()
   @Min(1)
   amount: number
 
-  @ApiProperty({ description: '赠送金金额 (円/JPY)', example: 30000, required: false })
+  @ApiProperty({ description: '赠送金金额 (元/CNY)', example: 30000, required: false })
   @IsNumber()
   @IsOptional()
   bonus?: number
@@ -41,7 +41,7 @@ export class MockPayDto {
 }
 
 export class DeductWalletDto {
-  @ApiProperty({ description: '扣减金额 (円/JPY)', example: 85000 })
+  @ApiProperty({ description: '扣减金额 (元/CNY)', example: 85000 })
   @IsNumber()
   @Min(1)
   amount: number

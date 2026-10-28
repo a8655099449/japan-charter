@@ -160,9 +160,9 @@ export function MembersManagement() {
   const handleOpenRecharge = (member: any) => {
     setActiveMember(member)
     setRechargeForm({
-      amount: 500000,
-      bonusAmount: 30000,
-      note: '线下对公日元转账确认到账，系统注资',
+      amount: 10000,
+      bonusAmount: 800,
+      note: '线下对公人民币转账确认到账，系统注资',
     })
     setIsRechargeModalOpen(true)
   }
@@ -346,8 +346,8 @@ export function MembersManagement() {
               <Wallet className="h-4 w-4 text-muted-foreground" />
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold">{totalBalance.toLocaleString()} <span className="text-xs font-normal text-muted-foreground">円</span></div>
-              <p className="mt-1 text-xs text-muted-foreground">约合 ¥{(totalBalance * 0.048).toFixed(0)} RMB</p>
+              <div className="text-2xl font-bold">¥{totalBalance.toLocaleString()} <span className="text-xs font-normal text-muted-foreground">元</span></div>
+              <p className="mt-1 text-xs text-muted-foreground">会员可用资金池总额</p>
             </CardContent>
           </Card>
 
@@ -357,7 +357,7 @@ export function MembersManagement() {
               <ArrowUpRight className="h-4 w-4 text-green-600" />
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold">{totalRecharged.toLocaleString()} <span className="text-xs font-normal text-muted-foreground">円</span></div>
+              <div className="text-2xl font-bold">¥{totalRecharged.toLocaleString()} <span className="text-xs font-normal text-muted-foreground">元</span></div>
               <p className="mt-1 text-xs text-muted-foreground">本金注资与微信线上储值</p>
             </CardContent>
           </Card>
@@ -368,7 +368,7 @@ export function MembersManagement() {
               <ArrowDownLeft className="h-4 w-4 text-blue-600" />
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold">{totalConsumed.toLocaleString()} <span className="text-xs font-normal text-muted-foreground">円</span></div>
+              <div className="text-2xl font-bold">¥{totalConsumed.toLocaleString()} <span className="text-xs font-normal text-muted-foreground">元</span></div>
               <p className="mt-1 text-xs text-muted-foreground">包车与机场接送机消费抵扣</p>
             </CardContent>
           </Card>
@@ -493,15 +493,11 @@ export function MembersManagement() {
                               </Badge>
                             </TableCell>
                             <TableCell className="text-right">
-                              <span className="font-bold text-sm">{Number(m.balance).toLocaleString()}</span>
-                              <span className="text-xs text-muted-foreground ml-1">円</span>
-                              <div className="text-[10px] text-muted-foreground">
-                                约 ¥{(Number(m.balance) * 0.048).toFixed(0)} RMB
-                              </div>
+                              <span className="font-bold text-sm">¥{Number(m.balance).toLocaleString()}</span>
                             </TableCell>
                             <TableCell className="text-right text-xs">
-                              <div>本: {Number(m.baseBalance || 0).toLocaleString()} 円</div>
-                              <div className="text-green-600 dark:text-green-400">赠: {Number(m.bonusBalance || 0).toLocaleString()} 円</div>
+                              <div>本: ¥{Number(m.baseBalance || 0).toLocaleString()}</div>
+                              <div className="text-green-600 dark:text-green-400">赠: ¥{Number(m.bonusBalance || 0).toLocaleString()}</div>
                             </TableCell>
                             <TableCell className="text-center">
                               <Badge variant="outline" className="font-semibold text-xs border-primary/40">
@@ -509,7 +505,7 @@ export function MembersManagement() {
                               </Badge>
                             </TableCell>
                             <TableCell className="text-right font-medium text-xs">
-                              {Number(m.totalConsumed || 0).toLocaleString()} 円
+                              ¥{Number(m.totalConsumed || 0).toLocaleString()}
                             </TableCell>
                             <TableCell className="text-right">
                               <div className="flex items-center justify-end gap-1">
@@ -622,12 +618,11 @@ export function MembersManagement() {
                                   tx.type === 'consume' ? 'text-foreground' : 'text-green-600 dark:text-green-400'
                                 }`}
                               >
-                                {tx.type === 'consume' ? '-' : '+'}{Number(Math.abs(tx.amount)).toLocaleString()}
+                                {tx.type === 'consume' ? '-' : '+'}¥{Number(Math.abs(tx.amount)).toLocaleString()}
                               </span>
-                              <span className="text-xs text-muted-foreground ml-1">円</span>
                             </TableCell>
                             <TableCell className="text-right font-mono text-xs">
-                              {Number(tx.balanceAfter || 0).toLocaleString()} 円
+                              ¥{Number(tx.balanceAfter || 0).toLocaleString()}
                             </TableCell>
                             <TableCell className="text-right text-xs text-muted-foreground">
                               {tx.createdAt}
@@ -664,19 +659,18 @@ export function MembersManagement() {
                   </CardHeader>
                   <CardContent className="space-y-3">
                     <div className="flex items-baseline gap-2">
-                      <span className="text-2xl font-extrabold">{Number(t.amount).toLocaleString()}</span>
-                      <span className="text-xs font-semibold">円</span>
-                      <span className="text-xs text-muted-foreground">({t.rmbEstimate})</span>
+                      <span className="text-2xl font-extrabold">¥{Number(t.amount).toLocaleString()}</span>
+                      <span className="text-xs font-semibold">元</span>
                     </div>
 
                     <div className="rounded-md bg-muted p-2 text-xs">
                       <div className="flex justify-between font-medium">
                         <span>尊享赠送金额:</span>
-                        <span className="text-green-600 font-bold">+{Number(t.bonus).toLocaleString()} 円</span>
+                        <span className="text-green-600 font-bold">+¥{Number(t.bonus).toLocaleString()}</span>
                       </div>
                       <div className="flex justify-between text-muted-foreground mt-1">
                         <span>到账总可用额:</span>
-                        <span className="font-semibold text-foreground">{Number(t.amount + t.bonus).toLocaleString()} 円</span>
+                        <span className="font-semibold text-foreground">¥{Number(t.amount + t.bonus).toLocaleString()}</span>
                       </div>
                     </div>
 
@@ -710,34 +704,31 @@ export function MembersManagement() {
             <div className="rounded-lg bg-muted p-3 text-xs space-y-1">
               <div className="flex justify-between">
                 <span className="text-muted-foreground">当前账户可用总额:</span>
-                <span className="font-bold">{Number(activeMember?.balance || 0).toLocaleString()} 円</span>
+                <span className="font-bold">¥{Number(activeMember?.balance || 0).toLocaleString()}</span>
               </div>
               <div className="flex justify-between">
                 <span className="text-muted-foreground">其中本金 / 赠送金:</span>
-                <span>{Number(activeMember?.baseBalance || 0).toLocaleString()} 円 / {Number(activeMember?.bonusBalance || 0).toLocaleString()} 円</span>
+                <span>¥{Number(activeMember?.baseBalance || 0).toLocaleString()} / ¥{Number(activeMember?.bonusBalance || 0).toLocaleString()}</span>
               </div>
             </div>
 
             <div className="space-y-2">
-              <label className="text-xs font-semibold">充值本金金额 (円 JPY)</label>
+              <label className="text-xs font-semibold">充值本金金额 (¥ CNY)</label>
               <Input
                 type="number"
                 value={rechargeForm.amount}
                 onChange={(e) => setRechargeForm({ ...rechargeForm, amount: Number(e.target.value) })}
-                placeholder="例如: 500000"
+                placeholder="例如: 10000"
               />
-              <p className="text-[11px] text-muted-foreground">
-                约合 ¥{(Number(rechargeForm.amount || 0) * 0.048).toFixed(0)} RMB
-              </p>
             </div>
 
             <div className="space-y-2">
-              <label className="text-xs font-semibold">尊享赠送金额 (円 JPY)</label>
+              <label className="text-xs font-semibold">尊享赠送金额 (¥ CNY)</label>
               <Input
                 type="number"
                 value={rechargeForm.bonusAmount}
                 onChange={(e) => setRechargeForm({ ...rechargeForm, bonusAmount: Number(e.target.value) })}
-                placeholder="例如: 30000"
+                placeholder="例如: 800"
               />
             </div>
 
@@ -746,7 +737,7 @@ export function MembersManagement() {
               <Input
                 value={rechargeForm.note}
                 onChange={(e) => setRechargeForm({ ...rechargeForm, note: e.target.value })}
-                placeholder="例如：客户线下对公日元转账确认到账"
+                placeholder="例如：客户线下对公人民币转账确认到账"
               />
             </div>
           </div>
@@ -809,21 +800,21 @@ export function MembersManagement() {
 
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-2">
-                <label className="text-xs font-semibold">初始储值本金 (円)</label>
+                <label className="text-xs font-semibold">初始储值本金 (元)</label>
                 <Input
                   type="number"
                   value={createForm.initialBalance}
                   onChange={(e) => setCreateForm({ ...createForm, initialBalance: Number(e.target.value) })}
-                  placeholder="500000"
+                  placeholder="10000"
                 />
               </div>
               <div className="space-y-2">
-                <label className="text-xs font-semibold">初始赠送金额 (円)</label>
+                <label className="text-xs font-semibold">初始赠送金额 (元)</label>
                 <Input
                   type="number"
                   value={createForm.initialBonus}
                   onChange={(e) => setCreateForm({ ...createForm, initialBonus: Number(e.target.value) })}
-                  placeholder="30000"
+                  placeholder="800"
                 />
               </div>
             </div>
@@ -891,7 +882,7 @@ export function MembersManagement() {
           <DialogHeader>
             <DialogTitle>【{activeMember?.userName}】专属交易明细</DialogTitle>
             <DialogDescription>
-              卡号：{activeMember?.vipCardNo} · 当前可用余额：{Number(activeMember?.balance || 0).toLocaleString()} 円
+              卡号：{activeMember?.vipCardNo} · 当前可用余额：¥{Number(activeMember?.balance || 0).toLocaleString()}
             </DialogDescription>
           </DialogHeader>
           <div className="flex-1 overflow-y-auto pr-1">
@@ -921,7 +912,7 @@ export function MembersManagement() {
                       </TableCell>
                       <TableCell className="text-right font-bold text-xs">
                         <span className={tx.type === 'consume' ? '' : 'text-green-600'}>
-                          {tx.type === 'consume' ? '-' : '+'}{Number(Math.abs(tx.amount)).toLocaleString()} 円
+                          {tx.type === 'consume' ? '-' : '+'}¥{Number(Math.abs(tx.amount)).toLocaleString()}
                         </span>
                       </TableCell>
                       <TableCell className="text-right text-xs text-muted-foreground">{tx.createdAt}</TableCell>

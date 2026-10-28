@@ -2,20 +2,19 @@
   <view class="zen-topup-page">
     <scroll-view scroll-y class="topup-scroll">
       <view class="topup-content">
-        <!-- 1. 当前账户余额卡片 -->
+        <!-- 1. 当前账户余额卡片 (纯人民币结算) -->
         <view class="current-balance-card">
           <view class="balance-meta-box">
             <text class="balance-card-sub">MIYABI JAPAN VIP WALLET</text>
-            <text class="balance-card-title">当前储值可用余额</text>
+            <text class="balance-card-title">当前储值可用余额 (CNY)</text>
           </view>
           <view class="balance-sum-row">
-            <text class="currency-tag">円</text>
+            <text class="currency-tag">¥</text>
             <text class="balance-big-val">{{ Number(wallet.balance || 0).toLocaleString() }}</text>
-            <text class="balance-rmb-sub">约合 ¥{{ (Number(wallet.balance || 0) * 0.048).toFixed(0) }} RMB</text>
           </view>
           <view class="balance-detail-pills">
-            <text class="pill-item">本金：{{ Number(wallet.baseBalance || 0).toLocaleString() }} 円</text>
-            <text class="pill-item">礼遇金：{{ Number(wallet.bonusBalance || 0).toLocaleString() }} 円</text>
+            <text class="pill-item">本金：¥{{ Number(wallet.baseBalance || 0).toLocaleString() }}</text>
+            <text class="pill-item">礼遇金：¥{{ Number(wallet.bonusBalance || 0).toLocaleString() }}</text>
             <text class="pill-item highlight">全日包车 8.8 折</text>
           </view>
         </view>
@@ -38,13 +37,12 @@
               <view class="tier-tag-pill" v-if="tier.tag">{{ tier.tag }}</view>
               <text class="tier-name">{{ tier.name }}</text>
               <view class="tier-amount-row">
-                <text class="tier-amount-val">{{ (tier.amount / 10000).toFixed(0) }}万</text>
-                <text class="tier-amount-unit">円</text>
+                <text class="tier-amount-unit">¥</text>
+                <text class="tier-amount-val">{{ Number(tier.amount).toLocaleString() }}</text>
               </view>
               <view class="tier-bonus-badge" v-if="tier.bonus > 0">
-                <text class="bonus-text">赠送 {{ Number(tier.bonus).toLocaleString() }} 円</text>
+                <text class="bonus-text">赠送 ¥{{ Number(tier.bonus).toLocaleString() }}</text>
               </view>
-              <text class="tier-rmb-estimate">{{ tier.rmbEstimate }}</text>
             </view>
           </view>
         </view>
@@ -55,15 +53,15 @@
           <view class="active-tier-summary">
             <view class="summary-line">
               <text class="line-k">实付充值本金</text>
-              <text class="line-v bold">{{ Number(activeTier.amount).toLocaleString() }} 円 ({{ activeTier.rmbEstimate }})</text>
+              <text class="line-v bold">¥{{ Number(activeTier.amount).toLocaleString() }} 元</text>
             </view>
             <view class="summary-line" v-if="activeTier.bonus > 0">
               <text class="line-k">尊享赠送金额</text>
-              <text class="line-v bonus">+{{ Number(activeTier.bonus).toLocaleString() }} 円</text>
+              <text class="line-v bonus">+¥{{ Number(activeTier.bonus).toLocaleString() }} 元</text>
             </view>
             <view class="summary-line total">
               <text class="line-k bold">实际到账总可用额度</text>
-              <text class="line-v total-val">{{ Number(activeTier.amount + (activeTier.bonus || 0)).toLocaleString() }} 円</text>
+              <text class="line-v total-val">¥{{ Number(activeTier.amount + (activeTier.bonus || 0)).toLocaleString() }} 元</text>
             </view>
           </view>
 
@@ -87,11 +85,10 @@
     <!-- 底部固定充值支付操作栏 -->
     <view class="topup-bottom-bar" v-if="activeTier">
       <view class="pay-amount-box">
-        <text class="pay-amount-label">微信支付总额</text>
+        <text class="pay-amount-label">实付充值总额 (CNY)</text>
         <view class="pay-amount-row">
-          <text class="pay-currency">円</text>
+          <text class="pay-currency">¥</text>
           <text class="pay-num">{{ Number(activeTier.amount).toLocaleString() }}</text>
-          <text class="pay-rmb-tag">约 ¥{{ (Number(activeTier.amount) * 0.048).toFixed(0) }} RMB</text>
         </view>
       </view>
 
@@ -175,7 +172,7 @@ const handleInitiateTopup = async () => {
     // 2. 模拟/真实微信支付收银台
     uni.showModal({
       title: '微信支付确认',
-      content: `充值档位：${activeTier.value.name}\n实付金额：${Number(activeTier.value.amount).toLocaleString()} 円 (约合 ¥${(Number(activeTier.value.amount) * 0.048).toFixed(0)} RMB)\n到账总额：${Number(activeTier.value.amount + (activeTier.value.bonus || 0)).toLocaleString()} 円\n\n点击【确认支付】走通方案一测试支付回调。`,
+      content: `充值档位：${activeTier.value.name}\n实付金额：¥${Number(activeTier.value.amount).toLocaleString()} 元\n到账总额：¥${Number(activeTier.value.amount + (activeTier.value.bonus || 0)).toLocaleString()} 元\n\n点击【确认支付】完成微信安全支付。`,
       confirmText: '确认支付',
       cancelText: '取消',
       success: async (modalRes) => {

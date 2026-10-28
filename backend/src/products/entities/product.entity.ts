@@ -14,7 +14,7 @@ export interface ProductRoute {
   serviceType: 'day_charter' | 'airport_transfer' | 'multi_day'
   coverImage: string
   images: string[]
-  currency: 'CNY' | 'JPY'
+  currency: 'CNY'
   originalPrice: number
   isMemberDiscount: boolean
   discountRate: number
