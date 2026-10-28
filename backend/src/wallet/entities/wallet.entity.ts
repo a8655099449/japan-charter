@@ -1,0 +1,57 @@
+export type TransactionType = 'recharge' | 'consume' | 'refund'
+export type TransactionStatus = 'pending' | 'success' | 'failed'
+export type PaymentMethod = 'wechat_pay' | 'balance' | 'alipay' | 'card'
+
+export interface WalletItem {
+  userId: string
+  username: string
+  userName: string
+  email?: string
+  avatar?: string
+  password?: string
+  userType?: 'member' | 'staff'
+  status?: 'active' | 'inactive'
+  createdAt?: string
+  balance: number // 当前储值可用总额 (单位: 円 JPY)
+  baseBalance: number // 本金余额
+  bonusBalance: number // 赠送金余额
+  totalRecharged: number // 历史累计充值本金
+  totalBonus: number // 历史累计获赠
+  totalConsumed: number // 历史累计消费
+  currency: string
+  tierName: string
+  vipCardNo: string
+  discountRate: number // 会员折扣 (如 0.88 折)
+  updatedAt: string
+}
+
+export interface RechargeTier {
+  id: string
+  name: string
+  amount: number // 充值金额 (円)
+  bonus: number // 赠送金额 (円)
+  currency: string
+  rmbEstimate: string // 人民币预估折算
+  tag?: string
+  description: string
+  benefits: string[]
+}
+
+export interface WalletTransaction {
+  id: string
+  orderNo: string
+  userId: string
+  username: string
+  userName: string
+  type: TransactionType
+  title: string
+  amount: number // 实际发生金额 (充值为正, 消费为负)
+  bonusAmount: number // 赠送金额
+  balanceAfter: number // 变动后余额
+  currency: string
+  paymentMethod: PaymentMethod
+  status: TransactionStatus
+  note?: string
+  createdAt: string
+  completedAt?: string
+}

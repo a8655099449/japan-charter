@@ -27,9 +27,10 @@ export function SignOutDialog({ open, onOpenChange }: SignOutDialogProps) {
     <ConfirmDialog
       open={open}
       onOpenChange={onOpenChange}
-      title='Sign out'
-      desc='Are you sure you want to sign out? You will need to sign in again to access your account.'
-      confirmText='Sign out'
+      title='退出登录'
+      desc='确定要退出当前账号吗？退出后需要重新输入账号与密码方可访问系统。'
+      confirmText='确认退出'
+      cancelBtnText='取消'
       destructive
       handleConfirm={handleSignOut}
       className='sm:max-w-sm'

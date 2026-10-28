@@ -1,39 +1,36 @@
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useEffect } from 'react'
 import {
   Plus,
   Pencil,
   Trash2,
-  Search as SearchIcon,
   Star,
-  Layers,
+  Database,
+  RefreshCw,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
 import { Switch } from '@/components/ui/switch'
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table'
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import { Header } from '@/components/layout/header'
 import { Main } from '@/components/layout/main'
 import { Search } from '@/components/search'
 import { ThemeSwitch } from '@/components/theme-switch'
 import { ProfileDropdown } from '@/components/profile-dropdown'
-import { mockFields } from './data/mock-fields'
-import { FieldDefinition, FieldOptionItem, FieldCategory } from './types'
-import { FieldFormDialog } from './components/field-form-dialog'
-import { FieldItemDialog } from './components/field-item-dialog'
+import {
+  UnifiedTable,
+  UnifiedColumn,
+  UnifiedFilterConfig,
+  UnifiedFormDialog,
+  UnifiedFormField,
+  UnifiedConfirmDialog,
+} from '@/components/common'
+import { fieldsApi } from '@/lib/api-client'
+import { FieldDefinition, FieldOptionItem } from './types'
 
 export function FieldsManagement() {
-  const [fields, setFields] = useState<FieldDefinition[]>(mockFields)
-  const [selectedFieldId, setSelectedFieldId] = useState<string>(mockFields[0].id)
+  const [fields, setFields] = useState<FieldDefinition[]>([])
+  const [loading, setLoading] = useState(true)
+  const [selectedFieldId, setSelectedFieldId] = useState<string>('')
   const [searchDictQuery, setSearchDictQuery] = useState('')
   const [categoryFilter, setCategoryFilter] = useState<string>('all')
 
@@ -42,13 +39,41 @@ export function FieldsManagement() {
   const [editingField, setEditingField] = useState<FieldDefinition | null>(null)
   const [optionDialogOpen, setOptionDialogOpen] = useState(false)
   const [editingOption, setEditingOption] = useState<FieldOptionItem | null>(null)
+  const [deleteFieldOpen, setDeleteFieldOpen] = useState(false)
+  const [deletingField, setDeletingField] = useState<FieldDefinition | null>(null)
+  const [deleteOptionOpen, setDeleteOptionOpen] = useState(false)
+  const [deletingOption, setDeletingOption] = useState<FieldOptionItem | null>(null)
+
+  const loadFields = async () => {
+    try {
+      setLoading(true)
+      const data = await fieldsApi.list()
+      if (Array.isArray(data) && data.length > 0) {
+        setFields(data)
+        if (!selectedFieldId || !data.some((f) => f.id === selectedFieldId)) {
+          setSelectedFieldId(data[0].id)
+        }
+      } else {
+        setFields(data || [])
+      }
+    } catch (err) {
+      console.warn('字段字典列表加载失败:', err)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  // 远程拉取字段字典数据
+  useEffect(() => {
+    loadFields()
+  }, [])
 
   // Currently active field
   const currentField = useMemo(() => {
     return fields.find((f) => f.id === selectedFieldId) || fields[0]
   }, [fields, selectedFieldId])
 
-  // Filtered field dictionaries (left column)
+  // Filtered field dictionaries
   const filteredFields = useMemo(() => {
     return fields.filter((f) => {
       const matchQuery =
@@ -61,106 +86,96 @@ export function FieldsManagement() {
   }, [fields, searchDictQuery, categoryFilter])
 
   // Save dictionary definition
-  const handleSaveField = (values: any) => {
-    if (editingField) {
-      setFields((prev) =>
-        prev.map((f) => (f.id === editingField.id ? { ...f, ...values } : f))
-      )
-      toast.success(`已更新字段字典「${values.name}」`)
-    } else {
-      const newField: FieldDefinition = {
-        id: `FIELD-00${fields.length + 1}`,
-        ...values,
-        categoryName: getCategoryName(values.category),
-        isSystem: false,
-        options: [],
-        updatedAt: new Date().toISOString().replace('T', ' ').slice(0, 19),
+  const handleSaveField = async (values: any) => {
+    try {
+      if (editingField) {
+        await fieldsApi.update(editingField.id, values)
+        toast.success(`已更新字段字典「${values.name}」`)
+      } else {
+        const created = await fieldsApi.create(values)
+        setSelectedFieldId(created.id)
+        toast.success(`已创建字段字典「${created.name}」`)
       }
-      setFields((prev) => [...prev, newField])
-      setSelectedFieldId(newField.id)
-      toast.success(`已创建字段字典「${newField.name}」`)
+      await loadFields()
+      return true
+    } catch (err: any) {
+      const msg = err?.response?.data?.message || err?.message || '保存字段字典失败，请检查字典编码是否重复'
+      toast.error(msg)
+      return false
     }
   }
 
   // Delete dictionary
-  const handleDeleteField = (field: FieldDefinition) => {
-    if (field.isSystem) {
+  const handleDeleteFieldConfirm = async () => {
+    if (!deletingField) return false
+    if (deletingField.isSystem) {
       toast.error('系统内置字段字典禁止删除')
-      return
+      return false
     }
-    setFields((prev) => prev.filter((f) => f.id !== field.id))
-    if (selectedFieldId === field.id) {
-      const remaining = fields.filter((f) => f.id !== field.id)
-      if (remaining.length > 0) setSelectedFieldId(remaining[0].id)
+    try {
+      await fieldsApi.delete(deletingField.id)
+      toast.success(`已删除字段字典「${deletingField.name}」`)
+      await loadFields()
+      return true
+    } catch (err: any) {
+      const msg = err?.response?.data?.message || err?.message || '删除字段字典失败'
+      toast.error(msg)
+      return false
     }
-    toast.success(`已删除字段字典「${field.name}」`)
   }
 
   // Save option item
-  const handleSaveOption = (values: any) => {
-    if (!currentField) return
+  const handleSaveOption = async (values: any) => {
+    if (!currentField) return false
 
-    let updatedOptions: FieldOptionItem[] = []
-    if (editingOption) {
-      updatedOptions = currentField.options.map((opt) =>
-        opt.id === editingOption.id ? { ...opt, ...values } : opt
-      )
-      toast.success(`已更新选项「${values.label}」`)
-    } else {
-      const newOption: FieldOptionItem = {
-        id: `OPT-${Date.now().toString().slice(-4)}`,
-        ...values,
+    try {
+      if (editingOption) {
+        await fieldsApi.updateOption(currentField.id, editingOption.id, values)
+        toast.success(`已更新选项「${values.label}」`)
+      } else {
+        await fieldsApi.addOption(currentField.id, values)
+        toast.success(`已添加选项「${values.label}」`)
       }
-      updatedOptions = [...currentField.options, newOption]
-      toast.success(`已添加选项「${newOption.label}」`)
+      await loadFields()
+      return true
+    } catch (err: any) {
+      const msg = err?.response?.data?.message || err?.message || '保存枚举选项失败，请检查键值是否重复'
+      toast.error(msg)
+      return false
     }
-
-    // If marked default, un-default others
-    if (values.isDefault) {
-      const targetId = editingOption ? editingOption.id : updatedOptions[updatedOptions.length - 1].id
-      updatedOptions = updatedOptions.map((opt) => ({
-        ...opt,
-        isDefault: opt.id === targetId,
-      }))
-    }
-
-    setFields((prev) =>
-      prev.map((f) =>
-        f.id === currentField.id ? { ...f, options: updatedOptions } : f
-      )
-    )
   }
 
   // Toggle option status
-  const handleToggleOption = (option: FieldOptionItem) => {
+  const handleToggleOption = async (option: FieldOptionItem) => {
     if (!currentField) return
-    const updated = currentField.options.map((opt) =>
-      opt.id === option.id ? { ...opt, enabled: !opt.enabled } : opt
-    )
-    setFields((prev) =>
-      prev.map((f) => (f.id === currentField.id ? { ...f, options: updated } : f))
-    )
-    toast.success(`已${!option.enabled ? '启用' : '禁用'}选项「${option.label}」`)
+    try {
+      await fieldsApi.toggleOptionStatus(currentField.id, option.id)
+      toast.success(`已切换选项「${option.label}」状态`)
+      await loadFields()
+    } catch {
+      const updated = currentField.options.map((opt) =>
+        opt.id === option.id ? { ...opt, enabled: !opt.enabled } : opt
+      )
+      setFields((prev) =>
+        prev.map((f) => (f.id === currentField.id ? { ...f, options: updated } : f))
+      )
+      toast.success(`已${!option.enabled ? '启用' : '禁用'}选项「${option.label}」`)
+    }
   }
 
   // Delete option
-  const handleDeleteOption = (option: FieldOptionItem) => {
-    if (!currentField) return
-    const updated = currentField.options.filter((opt) => opt.id !== option.id)
-    setFields((prev) =>
-      prev.map((f) => (f.id === currentField.id ? { ...f, options: updated } : f))
-    )
-    toast.success(`已删除选项「${option.label}」`)
-  }
-
-  const getCategoryName = (cat: FieldCategory) => {
-    const map: Record<FieldCategory, string> = {
-      charter: '包车与运力',
-      driver: '司导人才',
-      finance: '跨境资金',
-      system: '系统通用',
+  const handleDeleteOptionConfirm = async () => {
+    if (!currentField || !deletingOption) return false
+    try {
+      await fieldsApi.deleteOption(currentField.id, deletingOption.id)
+      toast.success(`已删除选项「${deletingOption.label}」`)
+      await loadFields()
+      return true
+    } catch (err: any) {
+      const msg = err?.response?.data?.message || err?.message || '删除选项失败'
+      toast.error(msg)
+      return false
     }
-    return map[cat] || cat
   }
 
   const getOptionBadgeClass = (color?: string) => {
@@ -182,6 +197,331 @@ export function FieldsManagement() {
     }
   }
 
+  // 统一字典表格列定义
+  const dictColumns: UnifiedColumn<FieldDefinition>[] = [
+    {
+      key: 'name',
+      dataIndex: 'name',
+      title: '字典名称 / Code',
+      render: (_, record) => (
+        <div
+          onClick={() => setSelectedFieldId(record.id)}
+          className='flex flex-col cursor-pointer'
+        >
+          <div className='flex items-center gap-1.5'>
+            <span
+              className={`font-medium text-sm ${
+                record.id === selectedFieldId ? 'text-primary font-semibold' : 'text-foreground'
+              }`}
+            >
+              {record.name}
+            </span>
+            {record.isSystem && (
+              <Badge variant='secondary' className='text-[10px] px-1 py-0'>系统</Badge>
+            )}
+          </div>
+          <span className='font-mono text-xs text-muted-foreground'>{record.code}</span>
+        </div>
+      ),
+    },
+    {
+      key: 'category',
+      dataIndex: 'categoryName',
+      title: '业务领域',
+      width: 110,
+      render: (_, record) => (
+        <Badge variant='outline' className='text-xs font-normal'>
+          {record.categoryName}
+        </Badge>
+      ),
+    },
+    {
+      key: 'optionsCount',
+      dataIndex: 'options',
+      title: '项数',
+      width: 65,
+      align: 'center',
+      render: (_, record) => (
+        <Badge variant='secondary' className='font-mono text-xs'>
+          {record.options?.length || 0}
+        </Badge>
+      ),
+    },
+    {
+      key: 'actions',
+      title: '操作',
+      align: 'right',
+      width: 80,
+      render: (_, record) => (
+        <div className='flex items-center justify-end gap-1'>
+          <Button
+            variant='ghost'
+            size='sm'
+            onClick={(e) => {
+              e.stopPropagation()
+              setEditingField(record)
+              setFieldDialogOpen(true)
+            }}
+            className='h-7 w-7 p-0 text-muted-foreground hover:text-foreground'
+            title='编辑字典'
+          >
+            <Pencil className='size-3.5' />
+          </Button>
+          {!record.isSystem && (
+            <Button
+              variant='ghost'
+              size='sm'
+              onClick={(e) => {
+                e.stopPropagation()
+                setDeletingField(record)
+                setDeleteFieldOpen(true)
+              }}
+              className='h-7 w-7 p-0 text-destructive hover:bg-destructive/10'
+              title='删除字典'
+            >
+              <Trash2 className='size-3.5' />
+            </Button>
+          )}
+        </div>
+      ),
+    },
+  ]
+
+  // 统一选项表格列定义
+  const optionColumns: UnifiedColumn<FieldOptionItem>[] = [
+    {
+      key: 'label',
+      dataIndex: 'label',
+      title: '选项标签 / 徽标样式',
+      width: 180,
+      render: (_, record) => (
+        <div className='flex items-center gap-2'>
+          <Badge variant='outline' className={getOptionBadgeClass(record.badgeColor)}>
+            {record.label}
+          </Badge>
+          {record.isDefault && (
+            <span className='flex items-center gap-0.5 text-[11px] text-amber-600 font-medium'>
+              <Star className='size-3 fill-amber-500' /> 默认
+            </span>
+          )}
+        </div>
+      ),
+    },
+    {
+      key: 'value',
+      dataIndex: 'value',
+      title: '键值 (Value)',
+      width: 140,
+      render: (val) => (
+        <span className='font-mono text-xs text-muted-foreground bg-muted/40 px-2 py-0.5 rounded'>
+          {val}
+        </span>
+      ),
+    },
+    {
+      key: 'sort',
+      dataIndex: 'sort',
+      title: '排序',
+      align: 'center',
+      width: 60,
+      render: (s) => <span className='text-xs font-mono text-muted-foreground'>{s}</span>,
+    },
+    {
+      key: 'enabled',
+      dataIndex: 'enabled',
+      title: '启用状态',
+      width: 90,
+      render: (_, record) => (
+        <Switch
+          checked={record.enabled}
+          onCheckedChange={() => handleToggleOption(record)}
+          aria-label='切换选项状态'
+        />
+      ),
+    },
+    {
+      key: 'remark',
+      dataIndex: 'remark',
+      title: '业务说明',
+      render: (remark) => (
+        <span className='text-xs text-muted-foreground line-clamp-1'>
+          {remark || '-'}
+        </span>
+      ),
+    },
+    {
+      key: 'actions',
+      title: '操作',
+      align: 'right',
+      width: 100,
+      render: (_, record) => (
+        <div className='flex items-center justify-end gap-1'>
+          <Button
+            variant='ghost'
+            size='sm'
+            onClick={() => {
+              setEditingOption(record)
+              setOptionDialogOpen(true)
+            }}
+            className='h-8 px-2 text-xs text-muted-foreground hover:text-foreground'
+            title='编辑选项'
+          >
+            <Pencil className='size-3.5' />
+          </Button>
+          <Button
+            variant='ghost'
+            size='sm'
+            onClick={() => {
+              setDeletingOption(record)
+              setDeleteOptionOpen(true)
+            }}
+            className='h-8 px-2 text-xs text-destructive hover:bg-destructive/10'
+            title='删除选项'
+          >
+            <Trash2 className='size-3.5' />
+          </Button>
+        </div>
+      ),
+    },
+  ]
+
+  // 统一筛选器配置
+  const categoryFilterConfig: UnifiedFilterConfig[] = [
+    {
+      id: 'category',
+      placeholder: '业务领域',
+      value: categoryFilter,
+      onChange: setCategoryFilter,
+      widthClass: 'w-[130px]',
+      options: [
+        { label: '全部领域', value: 'all' },
+        { label: '包车与运力', value: 'charter' },
+        { label: '司导人才', value: 'driver' },
+        { label: '跨境资金', value: 'finance' },
+        { label: '系统通用', value: 'system' },
+      ],
+    },
+  ]
+
+  // 统一字段字典表单配置
+  const fieldFormFields: UnifiedFormField<FieldDefinition>[] = [
+    {
+      name: 'name',
+      label: '字典显示名称',
+      type: 'text',
+      required: true,
+      placeholder: '例如: 支付币种类型 / 司兼导日语等级',
+      span: 1,
+    },
+    {
+      name: 'code',
+      label: '字典编码 (Code)',
+      type: 'text',
+      required: true,
+      placeholder: '例如: payment_currency / driver_jlpt_level',
+      disabled: Boolean(editingField),
+      span: 1,
+    },
+    {
+      name: 'category',
+      label: '所属业务板块',
+      type: 'select',
+      required: true,
+      defaultValue: 'charter',
+      span: 1,
+      options: [
+        { label: '包车与运力 (Charter)', value: 'charter' },
+        { label: '司导人才 (Driver)', value: 'driver' },
+        { label: '跨境资金 (Finance)', value: 'finance' },
+        { label: '系统通用 (System)', value: 'system' },
+      ],
+    },
+    {
+      name: 'type',
+      label: '控件展示类型',
+      type: 'select',
+      required: true,
+      defaultValue: 'select',
+      span: 1,
+      options: [
+        { label: '下拉单选框 (Select)', value: 'select' },
+        { label: '单选按钮组 (Radio)', value: 'radio' },
+        { label: '标签徽章 (Tag)', value: 'tag' },
+      ],
+    },
+    {
+      name: 'description',
+      label: '字典用途与业务说明',
+      type: 'textarea',
+      placeholder: '详细描述该数据字典在移动端预约或 PC 后台哪些页面中被引用...',
+      span: 2,
+    },
+  ]
+
+  // 统一选项表单配置
+  const optionFormFields: UnifiedFormField<FieldOptionItem>[] = [
+    {
+      name: 'label',
+      label: '选项显示标签 (中文/日文)',
+      type: 'text',
+      required: true,
+      placeholder: '例如: 日元 (JPY) / 日语 N1 (母语级)',
+      span: 1,
+    },
+    {
+      name: 'value',
+      label: '存储键值 (Value)',
+      type: 'text',
+      required: true,
+      placeholder: '例如: JPY / N1',
+      span: 1,
+    },
+    {
+      name: 'badgeColor',
+      label: '徽标视觉主题色',
+      type: 'select',
+      defaultValue: 'slate',
+      span: 1,
+      options: [
+        { label: '灰暗浅调 (Slate)', value: 'slate' },
+        { label: '商务翡翠 (Emerald)', value: 'emerald' },
+        { label: '高端皇室紫 (Purple)', value: 'purple' },
+        { label: '专业湛蓝 (Blue)', value: 'blue' },
+        { label: '警示琥珀 (Amber)', value: 'amber' },
+        { label: '霓虹樱粉 (Rose)', value: 'rose' },
+        { label: '天空亮青 (Sky)', value: 'sky' },
+      ],
+    },
+    {
+      name: 'sort',
+      label: '排序序号 (数字越小越靠前)',
+      type: 'number',
+      defaultValue: 1,
+      span: 1,
+    },
+    {
+      name: 'enabled',
+      label: '选项是否立即启用',
+      type: 'switch',
+      defaultValue: true,
+      span: 1,
+    },
+    {
+      name: 'isDefault',
+      label: '设为默认选项',
+      type: 'switch',
+      defaultValue: false,
+      span: 1,
+    },
+    {
+      name: 'remark',
+      label: '补充说明',
+      type: 'textarea',
+      placeholder: '记录该选项的特殊使用场景或汇率规则...',
+      span: 2,
+    },
+  ]
+
   return (
     <>
       <Header fixed>
@@ -191,296 +531,184 @@ export function FieldsManagement() {
       </Header>
 
       <Main className='flex flex-1 flex-col gap-4 sm:gap-6'>
-        {/* Top Header */}
-        <div className='flex flex-wrap items-center justify-between gap-4'>
+        {/* Page title header */}
+        <div className='flex flex-wrap items-end justify-between gap-3'>
           <div>
-            <h1 className='text-2xl font-bold tracking-tight'>字段管理</h1>
-            <p className='text-sm text-muted-foreground'>
-              维护高端包车车队、服务场景、司导资质、支付渠道及业务枚举数据字典。
+            <div className='flex items-center gap-2'>
+              <h2 className='text-2xl font-bold tracking-tight'>字段与数据字典</h2>
+              <Badge variant='outline' className='bg-primary/5 text-primary border-primary/20 text-xs'>
+                统一组件驱动 · 主从表格
+              </Badge>
+              <Badge variant='outline' className='bg-emerald-50 text-emerald-700 border-emerald-300 gap-1.5 text-xs py-0.5 px-2 font-mono dark:bg-emerald-950 dark:text-emerald-300'>
+                <span className='size-2 rounded-full bg-emerald-500 animate-pulse' />
+                实时接口: GET /api/fields
+              </Badge>
+            </div>
+            <p className='text-xs text-muted-foreground sm:text-sm mt-0.5'>
+              管理包车车型、服务语言、免许资质、三地支付币种及系统全局枚举项配置
             </p>
           </div>
-          <Button
-            onClick={() => {
-              setEditingField(null)
-              setFieldDialogOpen(true)
-            }}
-            className='gap-1.5'
-          >
-            <Plus className='size-4' />
-            新建字段定义
-          </Button>
         </div>
 
-        {/* Master-Detail Layout */}
-        <div className='grid grid-cols-1 lg:grid-cols-12 gap-6 items-start'>
-          {/* Left Column: Dictionary List (4 cols) */}
-          <Card className='lg:col-span-4 border shadow-sm'>
-            <CardHeader className='p-4 pb-3 border-b space-y-3'>
-              <div className='flex items-center justify-between'>
-                <CardTitle className='text-base font-semibold flex items-center gap-2'>
-                  <Layers className='size-4 text-primary' />
-                  业务字典目录
-                </CardTitle>
-                <Badge variant='secondary' className='text-xs'>
-                  {filteredFields.length} 个
+        {/* Master - Detail 统一主从表格布局 */}
+        <div className='grid grid-cols-1 lg:grid-cols-12 gap-5 items-start'>
+          {/* 左侧：字段字典列表 */}
+          <div className='lg:col-span-5'>
+            <UnifiedTable<FieldDefinition>
+              columns={dictColumns}
+              data={filteredFields}
+              loading={loading}
+              rowKey='id'
+              title='数据字典'
+              description='点击行可切换右侧选项'
+              badge={
+                <Badge variant='secondary' className='text-xs font-normal'>
+                  共 {filteredFields.length} 个
                 </Badge>
-              </div>
-
-              {/* Search in dicts */}
-              <div className='relative w-full'>
-                <SearchIcon className='absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground' />
-                <Input
-                  placeholder='快速筛选字典...'
-                  value={searchDictQuery}
-                  onChange={(e) => setSearchDictQuery(e.target.value)}
-                  className='h-8 pl-8 text-xs'
-                />
-              </div>
-
-              {/* Category pills */}
-              <div className='flex flex-wrap gap-1'>
-                {['all', 'charter', 'driver', 'finance'].map((cat) => (
-                  <button
-                    key={cat}
-                    type='button'
-                    onClick={() => setCategoryFilter(cat)}
-                    className={`px-2 py-0.5 rounded text-[11px] font-medium transition-colors ${
-                      categoryFilter === cat
-                        ? 'bg-primary text-primary-foreground'
-                        : 'bg-muted text-muted-foreground hover:text-foreground'
-                    }`}
+              }
+              search={{
+                value: searchDictQuery,
+                onChange: setSearchDictQuery,
+                placeholder: '搜索字典名称或编码...',
+              }}
+              filters={categoryFilterConfig}
+              extraActions={
+                <div className='flex items-center gap-1.5'>
+                  <Button
+                    variant='outline'
+                    size='sm'
+                    onClick={() => {
+                      loadFields()
+                      toast.info('正在请求后端 GET /api/fields 获取最新字典数据...')
+                    }}
+                    disabled={loading}
+                    className='h-9 text-xs gap-1'
+                    title='重新从后端拉取字典数据'
                   >
-                    {cat === 'all'
-                      ? '全部'
-                      : cat === 'charter'
-                      ? '包车运力'
-                      : cat === 'driver'
-                      ? '司导资质'
-                      : '跨境资金'}
-                  </button>
-                ))}
-              </div>
-            </CardHeader>
-
-            <CardContent className='p-2 space-y-1 max-h-[600px] overflow-y-auto'>
-              {filteredFields.map((field) => {
-                const isSelected = field.id === currentField?.id
-                return (
-                  <div
-                    key={field.id}
-                    onClick={() => setSelectedFieldId(field.id)}
-                    className={`group flex flex-col gap-1 p-3 rounded-lg border transition-all cursor-pointer ${
-                      isSelected
-                        ? 'bg-accent/40 border-primary/40 shadow-xs'
-                        : 'hover:bg-muted/50 border-transparent'
-                    }`}
+                    <RefreshCw className={`size-3.5 ${loading ? 'animate-spin' : ''}`} />
+                    <span className='hidden sm:inline'>刷新接口</span>
+                  </Button>
+                  <Button
+                    size='sm'
+                    onClick={() => {
+                      setEditingField(null)
+                      setFieldDialogOpen(true)
+                    }}
+                    className='h-9 text-xs gap-1'
                   >
-                    <div className='flex items-center justify-between'>
-                      <span className='font-medium text-sm text-foreground flex items-center gap-1.5'>
-                        {field.name}
-                        {field.isSystem && (
-                          <Badge variant='outline' className='text-[10px] px-1 py-0 border-sky-300 text-sky-600 bg-sky-50 dark:bg-sky-950'>
-                            系统内置
-                          </Badge>
-                        )}
-                      </span>
-                      <Badge variant='secondary' className='text-[10px]'>
-                        {field.options.length} 项
-                      </Badge>
-                    </div>
+                    <Plus className='size-3.5' />
+                    <span>新建字典</span>
+                  </Button>
+                </div>
+              }
+            />
+          </div>
 
-                    <div className='text-xs font-mono text-muted-foreground'>
-                      {field.code}
-                    </div>
-
-                    <div className='flex items-center justify-between mt-1 text-[11px] text-muted-foreground'>
-                      <span>{field.categoryName}</span>
-                      <span className='text-[10px]'>{field.type.toUpperCase()}</span>
-                    </div>
-                  </div>
-                )
-              })}
-            </CardContent>
-          </Card>
-
-          {/* Right Column: Active Dictionary Options (8 cols) */}
-          <div className='lg:col-span-8 space-y-4'>
+          {/* 右侧：选项枚举列表 */}
+          <div className='lg:col-span-7'>
             {currentField ? (
-              <Card className='border shadow-sm'>
-                {/* Dictionary Details Header */}
-                <CardHeader className='p-5 border-b bg-muted/20'>
-                  <div className='flex flex-wrap items-start justify-between gap-4'>
-                    <div className='space-y-1'>
-                      <div className='flex items-center gap-2'>
-                        <CardTitle className='text-xl font-bold'>
-                          {currentField.name}
-                        </CardTitle>
-                        <Badge variant='outline' className='font-mono text-xs'>
-                          {currentField.code}
-                        </Badge>
-                      </div>
-                      <CardDescription className='text-xs'>
-                        {currentField.description}
-                      </CardDescription>
-                    </div>
-
-                    <div className='flex items-center gap-2'>
-                      <Button
-                        variant='outline'
-                        size='sm'
-                        onClick={() => {
-                          setEditingField(currentField)
-                          setFieldDialogOpen(true)
-                        }}
-                        className='gap-1.5 text-xs h-8'
-                      >
-                        <Pencil className='size-3.5 text-blue-500' />
-                        编辑字典
-                      </Button>
-                      {!currentField.isSystem && (
-                        <Button
-                          variant='outline'
-                          size='sm'
-                          onClick={() => handleDeleteField(currentField)}
-                          className='gap-1.5 text-xs h-8 text-destructive hover:bg-destructive/10 hover:text-destructive'
-                        >
-                          <Trash2 className='size-3.5' />
-                          删除字典
-                        </Button>
-                      )}
-                      <Button
-                        size='sm'
-                        onClick={() => {
-                          setEditingOption(null)
-                          setOptionDialogOpen(true)
-                        }}
-                        className='gap-1.5 text-xs h-8'
-                      >
-                        <Plus className='size-3.5' />
-                        添加选项
-                      </Button>
-                    </div>
+              <UnifiedTable<FieldOptionItem>
+                columns={optionColumns}
+                data={currentField.options || []}
+                rowKey='id'
+                title={
+                  <div className='flex items-center gap-2'>
+                    <Database className='size-4 text-primary' />
+                    <span>「{currentField.name}」枚举选项</span>
                   </div>
-                </CardHeader>
-
-                {/* Options Table */}
-                <CardContent className='p-0 overflow-hidden'>
-                  <Table>
-                    <TableHeader className='bg-muted/40'>
-                      <TableRow>
-                        <TableHead className='w-[60px] text-center'>序号</TableHead>
-                        <TableHead className='w-[190px]'>选项文本 (Label)</TableHead>
-                        <TableHead className='w-[170px]'>存储值 (Value)</TableHead>
-                        <TableHead>说明备注</TableHead>
-                        <TableHead className='w-[80px] text-center'>默认</TableHead>
-                        <TableHead className='w-[90px] text-center'>状态</TableHead>
-                        <TableHead className='w-[100px] text-right'>操作</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {currentField.options.length === 0 ? (
-                        <TableRow>
-                          <TableCell colSpan={7} className='h-32 text-center text-muted-foreground'>
-                            该字典尚未配置任何选项，点击右上角「添加选项」进行配置。
-                          </TableCell>
-                        </TableRow>
-                      ) : (
-                        currentField.options.map((opt) => (
-                          <TableRow key={opt.id} className='hover:bg-muted/30 transition-colors'>
-                            {/* Sort */}
-                            <TableCell className='text-center text-xs font-mono text-muted-foreground'>
-                              {opt.sort}
-                            </TableCell>
-
-                            {/* Label & Color Badge */}
-                            <TableCell>
-                              <span
-                                className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium border ${getOptionBadgeClass(
-                                  opt.badgeColor
-                                )}`}
-                              >
-                                {opt.label}
-                              </span>
-                            </TableCell>
-
-                            {/* Value */}
-                            <TableCell className='font-mono text-xs text-foreground'>
-                              {opt.value}
-                            </TableCell>
-
-                            {/* Remark */}
-                            <TableCell className='text-xs text-muted-foreground max-w-[200px] truncate'>
-                              {opt.remark || '—'}
-                            </TableCell>
-
-                            {/* Is Default */}
-                            <TableCell className='text-center'>
-                              {opt.isDefault ? (
-                                <Star className='size-4 text-amber-500 fill-amber-500 mx-auto' />
-                              ) : (
-                                <span className='text-muted-foreground text-xs'>—</span>
-                              )}
-                            </TableCell>
-
-                            {/* Enabled Switch */}
-                            <TableCell className='text-center'>
-                              <Switch
-                                checked={opt.enabled}
-                                onCheckedChange={() => handleToggleOption(opt)}
-                              />
-                            </TableCell>
-
-                            {/* Actions */}
-                            <TableCell className='text-right'>
-                              <div className='flex items-center justify-end gap-1'>
-                                <Button
-                                  variant='ghost'
-                                  size='icon'
-                                  className='size-7 text-muted-foreground hover:text-foreground'
-                                  onClick={() => {
-                                    setEditingOption(opt)
-                                    setOptionDialogOpen(true)
-                                  }}
-                                >
-                                  <Pencil className='size-3.5 text-blue-500' />
-                                </Button>
-                                <Button
-                                  variant='ghost'
-                                  size='icon'
-                                  className='size-7 text-muted-foreground hover:text-destructive'
-                                  onClick={() => handleDeleteOption(opt)}
-                                >
-                                  <Trash2 className='size-3.5' />
-                                </Button>
-                              </div>
-                            </TableCell>
-                          </TableRow>
-                        ))
-                      )}
-                    </TableBody>
-                  </Table>
-                </CardContent>
-              </Card>
-            ) : null}
+                }
+                description={
+                  <span className='font-mono text-xs text-muted-foreground'>
+                    Code: {currentField.code} · {currentField.description}
+                  </span>
+                }
+                badge={
+                  <Badge variant='secondary' className='text-xs font-normal'>
+                    {currentField.options?.length || 0} 个枚举项
+                  </Badge>
+                }
+                extraActions={
+                  <Button
+                    size='sm'
+                    onClick={() => {
+                      setEditingOption(null)
+                      setOptionDialogOpen(true)
+                    }}
+                    className='h-9 text-xs sm:text-sm gap-1.5'
+                  >
+                    <Plus className='size-4' />
+                    <span>新增选项</span>
+                  </Button>
+                }
+              />
+            ) : (
+              <div className='flex h-64 items-center justify-center rounded-lg border border-dashed text-muted-foreground text-sm'>
+                请在左侧选择一个数据字典以管理其枚举选项
+              </div>
+            )}
           </div>
         </div>
       </Main>
 
-      {/* Dialogs */}
-      <FieldFormDialog
+      {/* 字典表单对话框 */}
+      <UnifiedFormDialog<FieldDefinition>
         open={fieldDialogOpen}
         onOpenChange={setFieldDialogOpen}
-        field={editingField}
+        title={editingField ? `编辑字典「${editingField.name}」` : '新建数据字典'}
+        description='定义系统字段编码及所属业务模块'
+        fields={fieldFormFields}
+        initialValues={editingField || undefined}
         onSubmit={handleSaveField}
+        submitText={editingField ? '保存修改' : '确认创建'}
       />
 
-      <FieldItemDialog
+      {/* 枚举项表单对话框 */}
+      <UnifiedFormDialog<FieldOptionItem>
         open={optionDialogOpen}
         onOpenChange={setOptionDialogOpen}
-        fieldName={currentField?.name || ''}
-        option={editingOption}
-        currentCount={currentField?.options.length || 0}
+        title={
+          editingOption
+            ? `编辑「${currentField?.name}」选项`
+            : `为「${currentField?.name}」添加选项`
+        }
+        description='配置下拉/单选列表中展示的文案、实际保存值及主题颜色'
+        fields={optionFormFields}
+        initialValues={
+          editingOption || {
+            sort: (currentField?.options?.length || 0) + 1,
+            enabled: true,
+            isDefault: false,
+            badgeColor: 'slate',
+          }
+        }
         onSubmit={handleSaveOption}
+        submitText={editingOption ? '保存选项' : '确认添加'}
+      />
+
+      {/* 删除字典确认弹窗 */}
+      <UnifiedConfirmDialog
+        open={deleteFieldOpen}
+        onOpenChange={setDeleteFieldOpen}
+        title={`确定删除字段字典「${deletingField?.name}」吗？`}
+        description={
+          <span>
+            删除后，依赖此字典的前端表单将无法再加载相关枚举项。该操作不可撤销！
+          </span>
+        }
+        confirmText='确认删除'
+        variant='destructive'
+        onConfirm={handleDeleteFieldConfirm}
+      />
+
+      {/* 删除选项确认弹窗 */}
+      <UnifiedConfirmDialog
+        open={deleteOptionOpen}
+        onOpenChange={setDeleteOptionOpen}
+        title={`确定删除枚举项「${deletingOption?.label}」吗？`}
+        description='删除后，历史订单和配置中已选择的此值仍会保留，但新建时将不可选。'
+        confirmText='确认删除'
+        variant='destructive'
+        onConfirm={handleDeleteOptionConfirm}
       />
     </>
   )

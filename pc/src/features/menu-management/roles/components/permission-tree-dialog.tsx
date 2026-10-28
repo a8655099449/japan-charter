@@ -4,6 +4,9 @@ import {
   ChevronRight,
   ChevronDown,
   Search,
+  Loader2,
+  Check,
+  Minus,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
@@ -16,16 +19,52 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
-import { Checkbox } from '@/components/ui/checkbox'
 import { ScrollArea } from '@/components/ui/scroll-area'
+import { cn } from '@/lib/utils'
 import { RoleItem, PermissionNode } from '../types'
-import { mockPermissionTree } from '../data/mock-roles'
+import { rolesApi } from '@/lib/api-client'
+
+function TreeCheckbox({
+  checked,
+  onChange,
+  disabled,
+}: {
+  checked: boolean | 'indeterminate'
+  onChange: () => void
+  disabled?: boolean
+}) {
+  return (
+    <button
+      type='button'
+      role='checkbox'
+      aria-checked={checked === 'indeterminate' ? 'mixed' : checked}
+      disabled={disabled}
+      onClick={(e) => {
+        e.preventDefault()
+        e.stopPropagation()
+        onChange()
+      }}
+      className={cn(
+        'size-4 shrink-0 rounded border transition-colors flex items-center justify-center outline-none select-none',
+        checked === true
+          ? 'border-primary bg-primary text-primary-foreground'
+          : checked === 'indeterminate'
+            ? 'border-primary bg-primary text-primary-foreground'
+            : 'border-input bg-background hover:border-primary/50',
+        disabled && 'cursor-not-allowed opacity-50'
+      )}
+    >
+      {checked === true && <Check className='size-3 stroke-[3]' />}
+      {checked === 'indeterminate' && <Minus className='size-3 stroke-[3]' />}
+    </button>
+  )
+}
 
 interface PermissionTreeDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   role: RoleItem | null
-  onSave: (roleId: string, permissions: string[]) => void
+  onSave: (roleId: string, permissions: string[]) => Promise<boolean | void> | boolean | void
 }
 
 export function PermissionTreeDialog({
@@ -34,15 +73,28 @@ export function PermissionTreeDialog({
   role,
   onSave,
 }: PermissionTreeDialogProps) {
+  const [treeData, setTreeData] = useState<PermissionNode[]>([])
   const [selectedCodes, setSelectedCodes] = useState<Set<string>>(new Set())
-  const [expandedIds, setExpandedIds] = useState<Set<string>>(
-    new Set(['perm-charter', 'perm-finance', 'perm-system'])
-  )
+  const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set())
   const [searchQuery, setSearchQuery] = useState('')
+  const [saving, setSaving] = useState(false)
 
   useEffect(() => {
     if (role) {
-      setSelectedCodes(new Set(role.permissions))
+      setSelectedCodes(new Set(role.permissions || []))
+    }
+    if (open) {
+      rolesApi
+        .getPermissionTree()
+        .then((tree) => {
+          if (Array.isArray(tree) && tree.length > 0) {
+            setTreeData(tree)
+            setExpandedIds(new Set(tree.map((t) => t.id)))
+          }
+        })
+        .catch((err) => {
+          console.warn('获取系统权限树失败:', err)
+        })
     }
   }, [role, open])
 
@@ -55,9 +107,9 @@ export function PermissionTreeDialog({
         if (node.children) traverse(node.children)
       }
     }
-    traverse(mockPermissionTree)
+    traverse(treeData)
     return list
-  }, [])
+  }, [treeData])
 
   // Toggle node expansion
   const toggleExpand = (id: string) => {
@@ -102,10 +154,19 @@ export function PermissionTreeDialog({
     setSelectedCodes(new Set())
   }
 
-  const handleConfirm = () => {
-    if (role) {
-      onSave(role.id, Array.from(selectedCodes))
+  const handleConfirm = async () => {
+    if (!role) return
+    try {
+      setSaving(true)
+      const res = await onSave(role.id, Array.from(selectedCodes))
+      if (res === false) {
+        return
+      }
       onOpenChange(false)
+    } catch (err) {
+      console.error('保存权限配置失败:', err)
+    } finally {
+      setSaving(false)
     }
   }
 
@@ -155,9 +216,9 @@ export function PermissionTreeDialog({
               className='flex items-center gap-2 cursor-pointer'
               onClick={() => handleToggleNode(node)}
             >
-              <Checkbox
+              <TreeCheckbox
                 checked={isChecked ? true : isSomeChecked ? 'indeterminate' : false}
-                onCheckedChange={() => handleToggleNode(node)}
+                onChange={() => handleToggleNode(node)}
               />
               <span className='text-sm text-foreground'>{node.label}</span>
             </div>
@@ -232,15 +293,16 @@ export function PermissionTreeDialog({
         {/* Permission Tree Scroll Area */}
         <ScrollArea className='h-[360px] pr-3'>
           <div className='space-y-1 py-1'>
-            {mockPermissionTree.map((rootNode) => renderNode(rootNode, 0))}
+            {treeData.map((rootNode) => renderNode(rootNode, 0))}
           </div>
         </ScrollArea>
 
         <DialogFooter className='border-t pt-3'>
-          <Button variant='outline' onClick={() => onOpenChange(false)}>
+          <Button variant='outline' disabled={saving} onClick={() => onOpenChange(false)}>
             取消
           </Button>
-          <Button onClick={handleConfirm}>
+          <Button disabled={saving} onClick={handleConfirm} className='gap-1.5'>
+            {saving && <Loader2 className='size-3.5 animate-spin' />}
             保存权限配置
           </Button>
         </DialogFooter>

@@ -2,12 +2,12 @@ import { useState } from 'react'
 import { z } from 'zod'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { Link, useNavigate } from '@tanstack/react-router'
-import { Loader2, LogIn } from 'lucide-react'
+import { useNavigate } from '@tanstack/react-router'
+import { Loader2, LogIn, User, Lock } from 'lucide-react'
 import { toast } from 'sonner'
-import { IconFacebook, IconGithub } from '@/assets/brand-icons'
 import { useAuthStore } from '@/stores/auth-store'
-import { sleep, cn } from '@/lib/utils'
+import { authApi } from '@/lib/api-client'
+import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import {
   Form,
@@ -21,13 +21,8 @@ import { Input } from '@/components/ui/input'
 import { PasswordInput } from '@/components/password-input'
 
 const formSchema = z.object({
-  email: z.email({
-    error: (iss) => (iss.input === '' ? 'Please enter your email.' : undefined),
-  }),
-  password: z
-    .string()
-    .min(1, 'Please enter your password.')
-    .min(7, 'Password must be at least 7 characters long.'),
+  username: z.string().min(1, '请输入系统登录账号 (如: root)'),
+  password: z.string().min(1, '请输入登录密码'),
 })
 
 interface UserAuthFormProps extends React.HTMLAttributes<HTMLFormElement> {
@@ -46,104 +41,109 @@ export function UserAuthForm({
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
     defaultValues: {
-      email: '',
+      username: '',
       password: '',
     },
   })
 
-  function onSubmit(data: z.infer<typeof formSchema>) {
-    setIsLoading(true)
+  async function onSubmit(data: z.infer<typeof formSchema>) {
+    try {
+      setIsLoading(true)
 
-    toast.promise(sleep(2000), {
-      loading: 'Signing in...',
-      success: () => {
-        setIsLoading(false)
+      // 请求后端 NestJS /api/auth/login 进行真实凭据认证
+      const res = await authApi.login({
+        username: data.username.trim(),
+        password: data.password,
+      })
 
-        // Mock successful authentication with expiry computed at success time
-        const mockUser = {
-          accountNo: 'ACC001',
-          email: data.email,
-          role: ['user'],
-          exp: Date.now() + 24 * 60 * 60 * 1000, // 24 hours from now
+      // 固化登录态与 Token
+      auth.setUser(res.user)
+      auth.setAccessToken(res.accessToken)
+
+      toast.success(`欢迎登录，${res.user.name || res.user.username}！`)
+
+      // 跳转目标路由（默认进入用户管理，并智能校验权限以防重定向至越权页面）
+      let targetPath = redirectTo && redirectTo !== '/sign-in' ? redirectTo : '/menu-management/users'
+      const permissions = res.user?.permissions || []
+      const isSuperAdmin = permissions.includes('*') || res.user?.role === 'super_admin' || res.user?.username === 'root'
+      if (!isSuperAdmin) {
+        if (targetPath.includes('/roles') && !permissions.includes('system:role:list')) {
+          targetPath = '/menu-management/users'
         }
-
-        // Set user and access token
-        auth.setUser(mockUser)
-        auth.setAccessToken('mock-access-token')
-
-        // Redirect to the stored location or default to dashboard
-        const targetPath = redirectTo || '/'
-        navigate({ to: targetPath, replace: true })
-
-        return `Welcome back, ${data.email}!`
-      },
-      error: 'Error',
-    })
+        if (targetPath.includes('/menus') && !permissions.includes('system:menu:list')) {
+          targetPath = '/menu-management/users'
+        }
+        if (targetPath.includes('/fields') && !permissions.includes('system:field:list')) {
+          targetPath = '/menu-management/users'
+        }
+      }
+      navigate({ to: targetPath, replace: true })
+    } catch (err: any) {
+      console.error('登录失败:', err)
+      const errorMsg =
+        err?.response?.data?.message ||
+        (err?.response?.status === 401 ? '账号或密码错误，请检查核对' : '登录服务异常，请稍后重试')
+      toast.error(errorMsg)
+    } finally {
+      setIsLoading(false)
+    }
   }
 
   return (
     <Form {...form}>
       <form
         onSubmit={form.handleSubmit(onSubmit)}
-        className={cn('grid gap-3', className)}
+        className={cn('grid gap-4', className)}
         {...props}
       >
         <FormField
           control={form.control}
-          name='email'
+          name='username'
           render={({ field }) => (
             <FormItem>
-              <FormLabel>Email</FormLabel>
+              <FormLabel className='flex items-center gap-1.5 text-xs font-semibold'>
+                <User className='size-3.5 text-muted-foreground' />
+                <span>系统账号</span>
+              </FormLabel>
               <FormControl>
-                <Input placeholder='name@example.com' {...field} />
+                <Input
+                  placeholder='请输入账号'
+                  autoComplete='username'
+                  disabled={isLoading}
+                  {...field}
+                />
               </FormControl>
               <FormMessage />
             </FormItem>
           )}
         />
+
         <FormField
           control={form.control}
           name='password'
           render={({ field }) => (
-            <FormItem className='relative'>
-              <FormLabel>Password</FormLabel>
+            <FormItem>
+              <FormLabel className='flex items-center gap-1.5 text-xs font-semibold'>
+                <Lock className='size-3.5 text-muted-foreground' />
+                <span>登录密码</span>
+              </FormLabel>
               <FormControl>
-                <PasswordInput placeholder='********' {...field} />
+                <PasswordInput
+                  placeholder='请输入登录密码'
+                  autoComplete='current-password'
+                  disabled={isLoading}
+                  {...field}
+                />
               </FormControl>
               <FormMessage />
-              <Link
-                to='/forgot-password'
-                className='absolute inset-e-0 -top-0.5 text-sm font-medium text-muted-foreground hover:opacity-75'
-              >
-                Forgot password?
-              </Link>
             </FormItem>
           )}
         />
-        <Button className='mt-2' disabled={isLoading}>
-          {isLoading ? <Loader2 className='animate-spin' /> : <LogIn />}
-          Sign in
+
+        <Button className='mt-3 w-full h-10 gap-2 font-medium' disabled={isLoading} type='submit'>
+          {isLoading ? <Loader2 className='size-4 animate-spin' /> : <LogIn className='size-4' />}
+          <span>{isLoading ? '正在验证身份...' : '立即登录'}</span>
         </Button>
-
-        <div className='relative my-2'>
-          <div className='absolute inset-0 flex items-center'>
-            <span className='w-full border-t' />
-          </div>
-          <div className='relative flex justify-center text-xs uppercase'>
-            <span className='bg-background px-2 text-muted-foreground'>
-              Or continue with
-            </span>
-          </div>
-        </div>
-
-        <div className='grid grid-cols-2 gap-2'>
-          <Button variant='outline' type='button' disabled={isLoading}>
-            <IconGithub className='h-4 w-4' /> GitHub
-          </Button>
-          <Button variant='outline' type='button' disabled={isLoading}>
-            <IconFacebook className='h-4 w-4' /> Facebook
-          </Button>
-        </div>
       </form>
     </Form>
   )

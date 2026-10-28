@@ -5,7 +5,7 @@ export interface RoleItem {
   name: string
   code: string
   description: string
-  dataScope: DataScope
+  dataScope?: DataScope
   userCount: number
   permissions: string[]
   createdAt: string
@@ -16,5 +16,6 @@ export interface PermissionNode {
   id: string
   label: string
   code: string
+  type?: 'directory' | 'menu' | 'button'
   children?: PermissionNode[]
 }

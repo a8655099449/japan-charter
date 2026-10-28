@@ -1,0 +1,13 @@
+# Node modules
+node_modules/
+
+# Build artifacts
+dist/
+
+# Logs
+*.log
+
+# Env
+.env
+.env.*
+!.env.example

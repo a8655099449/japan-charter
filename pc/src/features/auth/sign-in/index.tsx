@@ -1,4 +1,4 @@
-import { Link, useSearch } from '@tanstack/react-router'
+import { useSearch } from '@tanstack/react-router'
 import {
   Card,
   CardContent,
@@ -15,41 +15,19 @@ export function SignIn() {
 
   return (
     <AuthLayout>
-      <Card className='max-w-sm gap-4'>
-        <CardHeader>
-          <CardTitle className='text-lg tracking-tight'>Sign in</CardTitle>
-          <CardDescription>
-            Enter your email and password below to log into{' '}
-            <br className='max-sm:hidden' /> your account. Don't have an
-            account?{' '}
-            <Link
-              to='/sign-up'
-              className='text-nowrap underline underline-offset-4 hover:text-primary'
-            >
-              Sign Up
-            </Link>
+      <Card className='w-[380px] sm:w-[420px] shadow-xl border-border/80 bg-card/95 backdrop-blur gap-4'>
+        <CardHeader className='pb-3'>
+          <CardTitle className='text-xl font-bold tracking-tight'>系统账号登录</CardTitle>
+          <CardDescription className='text-xs sm:text-sm text-muted-foreground'>
+            请输入管理员或员工账号与密码登录雅行日本运营调度中台
           </CardDescription>
         </CardHeader>
         <CardContent>
           <UserAuthForm redirectTo={redirect} />
         </CardContent>
-        <CardFooter>
-          <p className='px-8 text-center text-sm text-muted-foreground'>
-            By clicking sign in, you agree to our{' '}
-            <a
-              href='/terms'
-              className='underline underline-offset-4 hover:text-primary'
-            >
-              Terms of Service
-            </a>{' '}
-            and{' '}
-            <a
-              href='/privacy'
-              className='underline underline-offset-4 hover:text-primary'
-            >
-              Privacy Policy
-            </a>
-            .
+        <CardFooter className='pt-0'>
+          <p className='w-full text-center text-xs text-muted-foreground/70'>
+            © 2026 雅行日本 · 株式会社 雅行国际出行 · 安全合规保护
           </p>
         </CardFooter>
       </Card>
