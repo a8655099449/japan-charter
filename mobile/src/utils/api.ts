@@ -51,11 +51,17 @@ export const marketingApi = {
 // 2. 包车线路与货架商品接口
 export const productsApi = {
   getProducts: (params?: { category?: string; keyword?: string; status?: string }) => {
-    const search = new URLSearchParams()
-    if (params?.category && params.category !== 'all') search.set('category', params.category)
-    if (params?.keyword) search.set('keyword', params.keyword)
-    if (params?.status) search.set('status', params.status)
-    const qs = search.toString()
+    const queryParts: string[] = []
+    if (params?.category && params.category !== 'all') {
+      queryParts.push(`category=${encodeURIComponent(params.category)}`)
+    }
+    if (params?.keyword) {
+      queryParts.push(`keyword=${encodeURIComponent(params.keyword)}`)
+    }
+    if (params?.status) {
+      queryParts.push(`status=${encodeURIComponent(params.status)}`)
+    }
+    const qs = queryParts.join('&')
     return request<any[]>({ url: `/products${qs ? `?${qs}` : ''}` })
   },
   getProductById: (id: string) => request<any>({ url: `/products/${id}` }),
