@@ -80,8 +80,8 @@ export class MarketingService {
 
   // 1. 全局品牌、管家与宣传片配置
   private config: MarketingConfig = {
-    brandTitle: '創専 · 私享专车',
-    brandSub: 'TOKYO & KYOTO PRIVATE FLEET',
+    brandTitle: 'NAGIO · 私享专车',
+    brandSub: 'NAGIO VIP PRIVATE FLEET',
     qualificationTag: '日本正规国交省绿牌营运车队 · 全车配备法定高额商业险',
     conciergeName: '专属在日旅行管家',
     conciergeWechat: 'japan_vip_charter',

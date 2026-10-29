@@ -3,7 +3,7 @@
 		{
 			"path": "pages/index/index",
 			"style": {
-				"navigationBarTitleText": "創専 · 私享定制专车",
+				"navigationBarTitleText": "NAGIO",
 				"navigationBarTextStyle": "black",
 				"navigationBarBackgroundColor": "#FFFFFF",
 				"backgroundColor": "#FFFFFF",
@@ -69,7 +69,7 @@
 	],
 	"globalStyle": {
 		"navigationBarTextStyle": "black",
-		"navigationBarTitleText": "雅行日本 · 私享定制专车",
+		"navigationBarTitleText": "NAGIO",
 		"navigationBarBackgroundColor": "#FFFFFF",
 		"backgroundColor": "#FFFFFF"
 	}

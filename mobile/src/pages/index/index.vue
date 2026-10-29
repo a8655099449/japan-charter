@@ -3,9 +3,12 @@
     <!-- 顶部状态栏与品牌 Header -->
     <view class="brand-header">
       <view class="brand-meta">
-        <text class="brand-sub">{{ config.brandSub || 'TOKYO & KYOTO PRIVATE FLEET' }}</text>
+        <text class="brand-sub">{{ config.brandSub || 'NAGIO VIP PRIVATE FLEET' }}</text>
         <view class="brand-title-row">
-          <text class="brand-title">{{ config.brandTitle || '創専 · 私享专车' }}</text>
+          <view class="brand-title-left">
+            <image class="brand-logo-img" src="/static/logo.png" mode="aspectFit" />
+            <text class="brand-title">{{ config.brandTitle || 'NAGIO · 私享专车' }}</text>
+          </view>
           <view class="concierge-status-pill" @tap="openConcierge">
             <view class="status-pulse-dot"></view>
             <text class="status-text">管家在线</text>
@@ -372,6 +375,18 @@ const openConcierge = () => {
   display: flex;
   align-items: center;
   justify-content: space-between;
+}
+
+.brand-title-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.brand-logo-img {
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
 }
 
 .brand-title {

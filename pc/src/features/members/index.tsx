@@ -51,6 +51,8 @@ import {
   CreditCard,
   Users,
   Key,
+  Ban,
+  Trash2,
 } from 'lucide-react'
 
 export function MembersManagement() {
@@ -155,6 +157,43 @@ export function MembersManagement() {
       (t.title && t.title.toLowerCase().includes(kw))
     )
   })
+
+
+  // 切换会员账号禁用/启用状态
+  const handleToggleStatus = async (member: any) => {
+    const nextStatus = member.status === 'disabled' ? 'active' : 'disabled'
+    const actionText = nextStatus === 'disabled' ? '禁用' : '启用'
+    try {
+      setLoading(true)
+      await walletApi.toggleMemberStatus(member.userId, nextStatus)
+      notify(`已成功${actionText}用户「${member.userName}」的账号状态`)
+      await loadData()
+    } catch (err: any) {
+      notify(err?.message || `${actionText}操作失败`, 'error')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  // 彻底注销/删除会员账号
+  const handleDeleteMember = async (member: any) => {
+    if (
+      window.confirm(
+        `确定要彻底注销并删除会员「${member.userName}」(${member.vipCardNo}) 的账号吗？\n删除后该用户的全部数据、钱包资产与流水将彻底清除，无法恢复！`
+      )
+    ) {
+      try {
+        setLoading(true)
+        await walletApi.deleteMember(member.userId)
+        notify(`已成功注销并彻底删除会员「${member.userName}」的账号数据`)
+        await loadData()
+      } catch (err: any) {
+        notify(err?.message || '删除账号失败', 'error')
+      } finally {
+        setLoading(false)
+      }
+    }
+  }
 
   // 1. 打开充值/调额弹窗
   const handleOpenRecharge = (member: any) => {
@@ -448,6 +487,7 @@ export function MembersManagement() {
                         <TableHead>会员姓名</TableHead>
                         <TableHead>系统账号</TableHead>
                         <TableHead>会籍级别</TableHead>
+                        <TableHead className="text-center">账号状态</TableHead>
                         <TableHead className="text-right">储值总可用余额</TableHead>
                         <TableHead className="text-right">本金 / 赠送金</TableHead>
                         <TableHead className="text-center">专属折扣</TableHead>
@@ -536,6 +576,30 @@ export function MembersManagement() {
                                 >
                                   <Key className="h-3.5 w-3.5" />
                                   重置密码
+                                </Button>
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  className={`h-8 gap-1 text-xs ${
+                                    m.status === 'disabled'
+                                      ? 'text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50 dark:hover:bg-emerald-950'
+                                      : 'text-amber-600 hover:text-amber-700 hover:bg-amber-50 dark:hover:bg-amber-950'
+                                  }`}
+                                  onClick={() => handleToggleStatus(m)}
+                                  title={m.status === 'disabled' ? '恢复启用该账号' : '禁用该账号'}
+                                >
+                                  <Ban className="h-3.5 w-3.5" />
+                                  {m.status === 'disabled' ? '启用' : '禁用'}
+                                </Button>
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  className="h-8 gap-1 text-xs text-rose-600 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950"
+                                  onClick={() => handleDeleteMember(m)}
+                                  title="彻底删除注销账号"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                  删除
                                 </Button>
                                 <Button
                                   variant="ghost"

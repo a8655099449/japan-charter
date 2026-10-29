@@ -1,4 +1,4 @@
-import { Car, ShieldCheck } from 'lucide-react'
+import { ShieldCheck } from 'lucide-react'
 
 type AuthLayoutProps = {
   children: React.ReactNode
@@ -10,17 +10,17 @@ export function AuthLayout({ children }: AuthLayoutProps) {
       <div className='mx-auto flex w-full flex-col justify-center space-y-4 py-8 sm:p-8'>
         {/* 系统品牌头部 */}
         <div className='mb-2 flex flex-col items-center justify-center text-center'>
-          <div className='flex size-12 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-lg shadow-primary/25 mb-3'>
-            <Car className='size-6' />
+          <div className='flex size-14 items-center justify-center rounded-2xl bg-white shadow-md p-1 mb-3 border border-border/50'>
+            <img src='/images/logo.png' alt='NAGIO Logo' className='w-full h-full object-contain rounded-xl' />
           </div>
           <div className='flex items-center gap-2'>
-            <h1 className='text-2xl font-bold tracking-tight text-foreground'>雅行日本 · 高端包车中台</h1>
+            <h1 className='text-2xl font-bold tracking-tight text-foreground'>NAGIO · 高端包车中台</h1>
             <span className='inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary border border-primary/20'>
               <ShieldCheck className='size-3' /> RBAC
             </span>
           </div>
           <p className='text-xs text-muted-foreground mt-1'>
-            Miyabi Japan VIP Charter Admin · 中日跨境商务出行与车队调度系统
+            NAGIO VIP Charter Admin · 私享定制专车与车队调度中台
           </p>
         </div>
 

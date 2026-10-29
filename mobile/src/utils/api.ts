@@ -27,7 +27,18 @@ export function request<T = any>(options: {
         } else {
           const errMsg = res.data?.message || `请求失败 (${res.statusCode})`
           const tip = Array.isArray(errMsg) ? errMsg[0] : errMsg
-          uni.showToast({ title: tip, icon: 'none' })
+          if (String(tip).includes('禁用')) {
+            uni.removeStorageSync('auth_token')
+            uni.removeStorageSync('auth_user')
+            uni.showModal({
+              title: '账号已被禁用',
+              content: '您的账号已被管理员禁用，无法正常使用功能，请联系专属客服。',
+              showCancel: false,
+              confirmText: '我知道了',
+            })
+          } else {
+            uni.showToast({ title: tip, icon: 'none' })
+          }
           reject(res.data)
         }
       },
@@ -126,6 +137,20 @@ export const authApi = {
   getMe: (userId?: string) =>
     request<{ user: any; member: any }>({
       url: `/auth/me${userId ? `?userId=${userId}` : ''}`,
+    }),
+
+  wechatSilentLogin: (code: string) =>
+    request<{ success: boolean; accessToken: string; isNewUser: boolean; isGuest: boolean; user: any; member: any }>({
+      url: '/auth/wechat-silent-login',
+      method: 'POST',
+      data: { code },
+    }),
+
+  wechatBindPhone: (data: { userId: string; phone: string }) =>
+    request<{ success: boolean; message: string; user: any; member: any }>({
+      url: '/auth/wechat-bind-phone',
+      method: 'POST',
+      data,
     }),
 
   // 本地持久化凭据助手

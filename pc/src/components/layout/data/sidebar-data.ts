@@ -21,7 +21,7 @@ export const sidebarData: SidebarData = {
   },
   teams: [
     {
-      name: '雅行日本',
+      name: 'NAGIO',
       logo: Command,
       plan: '高端包车管理系统',
     },

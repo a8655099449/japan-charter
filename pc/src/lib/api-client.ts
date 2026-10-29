@@ -115,6 +115,10 @@ export const walletApi = {
     http.post('/wallet/member', data),
   resetMemberPassword: (userId: string, newPassword?: string): Promise<any> =>
     http.post(`/wallet/member/${userId}/reset-password`, { newPassword }),
+  toggleMemberStatus: (userId: string, status: 'active' | 'disabled'): Promise<any> =>
+    http.patch(`/wallet/member/${userId}/status`, { status }),
+  deleteMember: (userId: string): Promise<{ success: boolean; message: string }> =>
+    http.delete(`/wallet/member/${userId}`),
 }
 
 export const marketingApi = {

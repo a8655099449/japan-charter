@@ -19,7 +19,7 @@ export function SignIn() {
         <CardHeader className='pb-3'>
           <CardTitle className='text-xl font-bold tracking-tight'>系统账号登录</CardTitle>
           <CardDescription className='text-xs sm:text-sm text-muted-foreground'>
-            请输入管理员或员工账号与密码登录雅行日本运营调度中台
+            请输入管理员或员工账号与密码登录 NAGIO 运营调度中台
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -27,7 +27,7 @@ export function SignIn() {
         </CardContent>
         <CardFooter className='pt-0'>
           <p className='w-full text-center text-xs text-muted-foreground/70'>
-            © 2026 雅行日本 · 株式会社 雅行国际出行 · 安全合规保护
+            © 2026 NAGIO · 高端包车系统 · 安全合规保护
           </p>
         </CardFooter>
       </Card>

@@ -10,7 +10,10 @@ export interface WalletItem {
   avatar?: string
   password?: string
   userType?: 'member' | 'staff'
-  status?: 'active' | 'inactive'
+  status?: 'active' | 'disabled' | 'inactive'
+  isGuest?: boolean
+  openid?: string
+  phone?: string
   createdAt?: string
   balance: number // 当前储值可用总额 (单位: 元 CNY)
   baseBalance: number // 本金余额

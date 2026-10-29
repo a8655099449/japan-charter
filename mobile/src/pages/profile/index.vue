@@ -18,8 +18,30 @@
             <text class="user-name">{{ currentUser.nickname || currentUser.name || wallet.userName || '尊享贵宾' }}</text>
             <text class="vip-badge-pill" :class="{ regular: !isVipTier }">{{ wallet.tierName || '普通会员' }}</text>
           </view>
-          <text class="user-id-code">卡号：{{ wallet.vipCardNo || 'NO. 8820 8891' }} · {{ currentUser.email || '已绑定邮箱' }}</text>
+          <text class="user-id-code">卡号：{{ wallet.vipCardNo || 'NO. 8820 8891' }} · {{ currentUser.phone || currentUser.email || ((currentUser.isGuest || wallet.isGuest) ? '游客账号' : '已绑定会员') }}</text>
         </view>
+      </view>
+
+      <!-- 游客转正提示条 -->
+      <view class="guest-upgrade-banner" v-if="isLoggedIn && (currentUser.isGuest || wallet.isGuest)">
+        <view class="upgrade-tip-left">
+          <text class="upgrade-title">当前为游客体验身份</text>
+          <text class="upgrade-sub">一键授权手机号，激活全单8.8折与正式会员</text>
+        </view>
+        <!-- #ifdef MP-WEIXIN -->
+        <button
+          class="btn-upgrade-phone"
+          open-type="getPhoneNumber"
+          @getphonenumber="onGetPhoneNumber"
+        >
+          微信授权转正
+        </button>
+        <!-- #endif -->
+        <!-- #ifndef MP-WEIXIN -->
+        <button class="btn-upgrade-phone" @tap="onSimulateUpgrade">
+          一键绑定转正
+        </button>
+        <!-- #endif -->
       </view>
 
       <!-- 未登录游客顶栏：极简轻量，全线性图标，突出登录按钮 -->
@@ -1751,4 +1773,46 @@ const goToConcierge = () => {
   color: #888888;
   line-height: 1.4;
 }
+
+.guest-upgrade-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 12px 16px 0;
+  padding: 10px 14px;
+  background: #1A1A1A;
+  border-radius: 8px;
+  border: 1px solid rgba(212, 175, 55, 0.3);
+}
+
+.upgrade-tip-left {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.upgrade-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: #D4AF37;
+}
+
+.upgrade-sub {
+  font-size: 11px;
+  color: #AAAAAA;
+}
+
+.btn-upgrade-phone {
+  margin: 0;
+  padding: 0 12px;
+  height: 28px;
+  line-height: 28px;
+  font-size: 11px;
+  font-weight: 600;
+  background: #D4AF37;
+  color: #111111;
+  border-radius: 14px;
+  border: none;
+}
+
 </style>

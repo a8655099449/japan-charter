@@ -3,6 +3,8 @@ import {
   Get,
   Post,
   Put,
+  Patch,
+  Delete,
   Param,
   Body,
   Query,
@@ -104,5 +106,32 @@ export class WalletController {
     @Body() body: { newPassword?: string }
   ) {
     return this.walletService.adminResetPassword(userId, body?.newPassword)
+  }
+
+  @Post('wechat-silent-login')
+  @ApiOperation({ summary: '微信小程序静默登录' })
+  wechatSilentLogin(@Body() body: { code: string }) {
+    return this.walletService.wechatSilentLogin(body.code)
+  }
+
+  @Post('wechat-bind-phone')
+  @ApiOperation({ summary: '微信小程序授权手机号转正' })
+  bindWechatPhone(@Body() body: { userId: string; phone: string }) {
+    return this.walletService.bindWechatPhone(body.userId, body.phone)
+  }
+
+  @Patch('member/:userId/status')
+  @ApiOperation({ summary: '启用/禁用会员账号' })
+  toggleMemberStatus(
+    @Param('userId') userId: string,
+    @Body() body: { status: 'active' | 'disabled' }
+  ) {
+    return this.walletService.toggleMemberStatus(userId, body.status)
+  }
+
+  @Delete('member/:userId')
+  @ApiOperation({ summary: '彻底删除/注销会员账号' })
+  deleteMember(@Param('userId') userId: string) {
+    return this.walletService.deleteMember(userId)
   }
 }

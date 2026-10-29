@@ -260,6 +260,9 @@ export class AuthController {
     }
 
     let member = this.walletService.findMemberByEmail(body.email)
+    if (member && member.status === 'disabled') {
+      throw new ForbiddenException('您的账号已被管理员禁用，无法正常使用功能，请联系专属客服')
+    }
     if (!member) {
       // 自动完成注册
       member = this.walletService.registerWithEmail({
@@ -362,6 +365,10 @@ export class AuthController {
       throw new UnauthorizedException('当前未登录或会员账号不存在')
     }
 
+    if (member.status === 'disabled') {
+      throw new ForbiddenException('您的账号已被管理员禁用，无法正常使用功能，请联系专属客服')
+    }
+
     return {
       user: {
         id: member.userId,
@@ -374,6 +381,61 @@ export class AuthController {
         role: 'member',
         roleName: member.tierName,
         isVip: true,
+      },
+      member,
+    }
+  }
+
+  @Post('wechat-silent-login')
+  @ApiOperation({ summary: '微信小程序静默登录' })
+  async wechatSilentLogin(@Body() body: { code: string }) {
+    const res = await this.walletService.wechatSilentLogin(body.code)
+    const member = res.member
+    return {
+      success: true,
+      accessToken: `wx_token_${member.userId}_${Date.now()}`,
+      isNewUser: res.isNewUser,
+      isGuest: res.isGuest,
+      user: {
+        id: member.userId,
+        userId: member.userId,
+        username: member.username,
+        name: member.userName,
+        nickname: member.userName,
+        email: member.email,
+        phone: member.phone,
+        avatar: member.avatar,
+        role: 'member',
+        roleName: member.tierName,
+        isVip: !member.isGuest,
+        isGuest: member.isGuest,
+        status: member.status || 'active',
+      },
+      member,
+    }
+  }
+
+  @Post('wechat-bind-phone')
+  @ApiOperation({ summary: '微信小程序授权手机号转正' })
+  bindWechatPhone(@Body() body: { userId: string; phone: string }) {
+    const member = this.walletService.bindWechatPhone(body.userId, body.phone)
+    return {
+      success: true,
+      message: '已成功绑定手机号并升级为正式会员',
+      user: {
+        id: member.userId,
+        userId: member.userId,
+        username: member.username,
+        name: member.userName,
+        nickname: member.userName,
+        email: member.email,
+        phone: member.phone,
+        avatar: member.avatar,
+        role: 'member',
+        roleName: member.tierName,
+        isVip: true,
+        isGuest: false,
+        status: member.status || 'active',
       },
       member,
     }
