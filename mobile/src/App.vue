@@ -2,25 +2,25 @@
 import { onLaunch, onShow, onHide } from "@dcloudio/uni-app";
 import { authApi } from "./utils/api";
 
+const BASE_URL = 'https://charter.kkjss.top/api';
+
 onLaunch(async () => {
   console.log("NAGIO App Launch");
 
   // #ifdef MP-WEIXIN
-  // 1. 微信小程序环境：静默登录流程
-  const token = authApi.getToken();
+  const token = uni.getStorageSync('auth_token');
   if (token) {
-    // 本地已有 token，检查会话与账号状态
     try {
-      await authApi.getMe();
+      if (authApi && typeof authApi.getMe === 'function') {
+        await authApi.getMe();
+      }
       console.log("微信小程序本地凭据检验通过");
     } catch (e: any) {
-      // 若非被禁用拦截且 token 失效，自动尝试重新静默登录
       if (!String(e?.message).includes('禁用')) {
         execSilentLogin();
       }
     }
   } else {
-    // 本地无 token，自动触发静默登录
     execSilentLogin();
   }
   // #endif
@@ -33,12 +33,34 @@ function execSilentLogin() {
     success: async (loginRes) => {
       if (loginRes.code) {
         try {
-          const res = await authApi.wechatSilentLogin(loginRes.code);
-          if (res.accessToken) {
-            authApi.setSession(res.accessToken, res.user);
+          let res: any = null;
+          if (authApi && typeof authApi.wechatSilentLogin === 'function') {
+            res = await authApi.wechatSilentLogin(loginRes.code);
+          } else {
+            res = await new Promise((resolve, reject) => {
+              uni.request({
+                url: `${BASE_URL}/auth/wechat-silent-login`,
+                method: 'POST',
+                data: { code: loginRes.code },
+                header: { 'Content-Type': 'application/json' },
+                success: (r: any) => {
+                  if (r.statusCode >= 200 && r.statusCode < 300) {
+                    resolve(r.data?.data || r.data);
+                  } else {
+                    reject(r.data);
+                  }
+                },
+                fail: (err) => reject(err),
+              });
+            });
+          }
+
+          if (res && res.accessToken) {
+            uni.setStorageSync('auth_token', res.accessToken);
+            uni.setStorageSync('auth_user', res.user);
             console.log(
               "微信静默登录完成:",
-              res.user.userName,
+              res.user?.userName,
               res.isGuest ? "【游客身份】" : "【正式会员】"
             );
             uni.$emit("user-login-success", res.user);
@@ -58,28 +80,22 @@ function execSilentLogin() {
 onShow(() => {
   console.log("NAGIO App Show");
 });
+
 onHide(() => {
   console.log("NAGIO App Hide");
 });
 </script>
 
 <style>
-/* 全局黑白极简素雅视觉基准 */
+/* 全局样式初始化，保持奢华纯净 */
 page {
-  background-color: #FFFFFF;
+  background-color: #F8F8F7;
   color: #111111;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
-  -webkit-font-smoothing: antialiased;
-}
-
-view, scroll-view, swiper, text, image, input, textarea {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   box-sizing: border-box;
 }
 
-::-webkit-scrollbar {
-  width: 0 !important;
-  height: 0 !important;
-  display: none !important;
-  background: transparent !important;
+view, text, image, scroll-view {
+  box-sizing: border-box;
 }
 </style>

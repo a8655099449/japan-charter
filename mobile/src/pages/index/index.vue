@@ -167,9 +167,9 @@
 
         <!-- 底部安全与合规声明 -->
         <view class="bottom-trust-box">
-          <text class="trust-title">MIYABI JAPAN · 雅行日本定制车队</text>
+          <text class="trust-title">NAGIO VIP · 私享定制专车</text>
           <text class="trust-desc">日本国土交通省正规绿牌营运资质 · 100%全额商业保险覆盖</text>
-          <text class="trust-copy">© 2026 創専 · 雅行日本 All Rights Reserved.</text>
+          <text class="trust-copy">© 2026 NAGIO VIP All Rights Reserved.</text>
         </view>
       </view>
     </scroll-view>

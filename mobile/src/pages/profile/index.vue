@@ -47,7 +47,7 @@
       <!-- 未登录游客顶栏：极简轻量，全线性图标，突出登录按钮 -->
       <view class="user-info-row guest-row" v-else @tap="openAuthModal('pwd-login')">
         <view class="user-avatar-wrap guest">
-          <image class="linear-avatar-icon" :src="linearGuestAvatar" mode="aspectFit" />
+          <image class="user-avatar-img brand-avatar-logo" src="/static/logo.png" mode="aspectFit" />
         </view>
         <view class="user-text-meta">
           <view class="user-name-line">
@@ -74,7 +74,7 @@
         <view class="vip-metal-card" :class="{ regular: !isVipTier }" v-if="isLoggedIn">
           <view class="card-top-row">
             <view class="card-brand-box">
-              <text class="card-brand-en">MIYABI JAPAN</text>
+              <text class="card-brand-en">NAGIO VIP</text>
               <text class="card-brand-cn">{{ isVipTier ? '創専 · 黑金尊荣卡' : '創専 · 会员专享卡' }}</text>
             </view>
             <view class="vip-badge-pill" :class="{ regular: !isVipTier }">
@@ -183,7 +183,7 @@
 
         <!-- 底部声明 -->
         <view class="profile-footer-tip">
-          <text class="tip-line">創専 · JAPAN CHARTER 会员中心</text>
+          <text class="tip-line">NAGIO VIP · 会员中心</text>
           <text class="tip-line">如需升级理事会籍或定制长线行程，请随时联系您的专属旅行管家</text>
         </view>
       </view>
@@ -588,45 +588,22 @@ const profileForm = reactive({
   password: '',
 })
 
-// 线性矢量图标 (原生 SVG Data URI，零依赖本地图片文件，原生微信小程序与 H5 完美支持)
-const linearCrown =
-  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ECC878' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m2 4 3 12h14l3-12-6 7-4-7-4 7-6-7zm3 16h14'/%3E%3C/svg%3E"
-
-const linearCamera =
-  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23FFFFFF' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z'/%3E%3Ccircle cx='12' cy='13' r='4'/%3E%3C/svg%3E"
-const linearGuestAvatar =
-  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%234B5563' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2'/%3E%3Ccircle cx='12' cy='7' r='4'/%3E%3C/svg%3E"
-
-const linearPencil =
-  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23FFFFFF' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z'/%3E%3C/svg%3E"
-
-const linearWallet =
-  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23111111' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='2' y='5' width='20' height='14' rx='2'/%3E%3Cline x1='2' y1='10' x2='22' y2='10'/%3E%3Ccircle cx='17' cy='15' r='1.5' fill='%23111111'/%3E%3C/svg%3E"
-
-const linearConcierge =
-  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23111111' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 18v-6a9 9 0 0 1 18 0v6'/%3E%3Cpath d='M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z'/%3E%3C/svg%3E"
-
-const linearCar =
-  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23111111' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9L17 7.5A2 2 0 0 0 15.3 7H6a2 2 0 0 0-1.8 1.1L2.2 12.1A2 2 0 0 0 2 13v3c0 .6.4 1 1 1h2'/%3E%3Ccircle cx='7' cy='17' r='2'/%3E%3Cpath d='M9 17h6'/%3E%3Ccircle cx='17' cy='17' r='2'/%3E%3C/svg%3E"
-
-const linearPassengers =
-  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23111111' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2'/%3E%3Ccircle cx='9' cy='7' r='4'/%3E%3Cpath d='M23 21v-2a4 4 0 0 0-3-3.87'/%3E%3Cpath d='M16 3.13a4 4 0 0 1 0 7.75'/%3E%3C/svg%3E"
-
-const linearSettings =
-  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23111111' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2'/%3E%3Ccircle cx='12' cy='7' r='4'/%3E%3Cline x1='19' y1='8' x2='19' y2='14'/%3E%3Cline x1='22' y1='11' x2='16' y2='11'/%3E%3C/svg%3E"
-
-const linearShield =
-  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23111111' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z'/%3E%3Cpath d='m9 12 2 2 4-4'/%3E%3C/svg%3E"
-
-const linearArrowRight =
-  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23CCCCCC' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='9 18 15 12 9 6'/%3E%3C/svg%3E"
+// 线性矢量图标 (本地高清矢量/PNG，微信小程序与 H5 原生完美支持)
+const linearCrown = '/static/icons/crown.png'
+const linearCamera = '/static/icons/camera.png'
+const linearGuestAvatar = '/static/icons/guest-avatar.png'
+const linearPencil = '/static/icons/pencil.png'
+const linearWallet = '/static/icons/wallet.png'
+const linearConcierge = '/static/icons/concierge.png'
+const linearCar = '/static/icons/car.png'
+const linearPassengers = '/static/icons/passengers.png'
+const linearSettings = '/static/icons/settings.png'
+const linearShield = '/static/icons/shield.png'
+const linearArrowRight = '/static/icons/arrow-right.png'
 
 // 密码显隐线性矢量图标 (睁眼 / 闭眼)
-const linearEye =
-  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23555555' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z'/%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3C/svg%3E"
-
-const linearEyeOff =
-  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23AAAAAA' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24'/%3E%3Cline x1='1' y1='1' x2='23' y2='23'/%3E%3C/svg%3E"
+const linearEye = '/static/icons/eye.png'
+const linearEyeOff = '/static/icons/eye-off.png'
 
 const authModeTitle = computed(() => {
   switch (authMode.value) {

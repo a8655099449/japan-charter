@@ -5,7 +5,7 @@
         <!-- 1. 当前账户余额卡片 (纯人民币结算) -->
         <view class="current-balance-card">
           <view class="balance-meta-box">
-            <text class="balance-card-sub">MIYABI JAPAN VIP WALLET</text>
+            <text class="balance-card-sub">NAGIO VIP WALLET</text>
             <text class="balance-card-title">当前储值可用余额 (CNY)</text>
           </view>
           <view class="balance-sum-row">
