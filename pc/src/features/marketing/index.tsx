@@ -13,7 +13,6 @@ import {
   Card,
   CardContent,
   CardDescription,
-  CardFooter,
   CardHeader,
   CardTitle,
 } from '@/components/ui/card'
@@ -304,12 +303,6 @@ export function MarketingManagement() {
           </Badge>
         </div>
         <div className="ml-auto flex items-center space-x-3">
-          {(activeTab === 'brand' || activeTab === 'media') && (
-            <Button onClick={handleSaveConfig} disabled={loading} size="sm" className="gap-2">
-              <Save className="h-4 w-4" />
-              保存配置
-            </Button>
-          )}
           <ThemeSwitch />
           <ProfileDropdown />
         </div>
@@ -351,7 +344,7 @@ export function MarketingManagement() {
             </TabsList>
 
             {(activeTab === 'brand' || activeTab === 'media') && (
-              <Button onClick={handleSaveConfig} disabled={loading} className="hidden sm:flex gap-2 shrink-0">
+              <Button onClick={handleSaveConfig} disabled={loading} size="sm" className="flex gap-2 shrink-0">
                 <Save className="h-4 w-4" />
                 保存营销配置
               </Button>
@@ -361,17 +354,13 @@ export function MarketingManagement() {
           {/* ================= Tab 1: 品牌与管家设置 ================= */}
           <TabsContent value="brand">
             <Card>
-              <CardHeader className="flex flex-row items-center justify-between">
+              <CardHeader>
                 <div>
                   <CardTitle className="text-base font-semibold">车队品牌与官方背书设置</CardTitle>
                   <CardDescription>
                     配置小程序/移动端顶部的品牌中英文名称、日本国交省资质认证标语及专属在日旅行管家联系方式。
                   </CardDescription>
                 </div>
-                <Button onClick={handleSaveConfig} disabled={loading} size="sm" className="gap-2 shrink-0">
-                  <Save className="h-4 w-4" />
-                  保存品牌配置
-                </Button>
               </CardHeader>
               <CardContent className="space-y-5">
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -453,29 +442,19 @@ export function MarketingManagement() {
                   </div>
                 </div>
               </CardContent>
-              <CardFooter className="flex justify-end border-t pt-4">
-                <Button onClick={handleSaveConfig} disabled={loading} className="gap-2">
-                  <Save className="h-4 w-4" />
-                  保存品牌与管家设置
-                </Button>
-              </CardFooter>
             </Card>
           </TabsContent>
 
           {/* ================= Tab 2: 官方宣传大片 ================= */}
           <TabsContent value="media">
             <Card>
-              <CardHeader className="flex flex-row items-center justify-between">
+              <CardHeader>
                 <div>
                   <CardTitle className="text-base font-semibold">官方宣传大片与安全承诺管理</CardTitle>
                   <CardDescription>
                     配置移动端首页的宣传视频封面、高清视频直链以及点击弹出的资质与安全说明。
                   </CardDescription>
                 </div>
-                <Button onClick={handleSaveConfig} disabled={loading} size="sm" className="gap-2 shrink-0">
-                  <Save className="h-4 w-4" />
-                  保存大片配置
-                </Button>
               </CardHeader>
               <CardContent className="space-y-5">
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -555,12 +534,6 @@ export function MarketingManagement() {
                   </div>
                 </div>
               </CardContent>
-              <CardFooter className="flex justify-end border-t pt-4">
-                <Button onClick={handleSaveConfig} disabled={loading} className="gap-2">
-                  <Save className="h-4 w-4" />
-                  保存宣传大片配置
-                </Button>
-              </CardFooter>
             </Card>
           </TabsContent>
 
