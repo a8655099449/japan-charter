@@ -2,17 +2,17 @@ import { IsNumber, IsString, IsNotEmpty, IsOptional, Min } from 'class-validator
 import { ApiProperty } from '@nestjs/swagger'
 
 export class CreateRechargeDto {
-  @ApiProperty({ description: '充值本金金额 (元/CNY)', example: 500000 })
+  @ApiProperty({ description: '充值本金金额 (元/CNY)', example: 5000 })
   @IsNumber()
   @Min(1)
   amount: number
 
-  @ApiProperty({ description: '赠送金金额 (元/CNY)', example: 30000, required: false })
+  @ApiProperty({ description: '赠送金金额 (元/CNY)', example: 300, required: false })
   @IsNumber()
   @IsOptional()
   bonus?: number
 
-  @ApiProperty({ description: '充值档位ID', example: 'tier_50w', required: false })
+  @ApiProperty({ description: '充值档位ID', example: 'tier_5000', required: false })
   @IsString()
   @IsOptional()
   tierId?: string
@@ -26,6 +26,15 @@ export class CreateRechargeDto {
   @IsString()
   @IsOptional()
   userId?: string
+
+  @ApiProperty({ description: '微信用户 OpenID (用于调起真实 JSAPI 支付)', required: false })
+  @IsString()
+  @IsOptional()
+  openid?: string
+
+  @ApiProperty({ description: '是否使用真实微信支付', required: false })
+  @IsOptional()
+  useRealPay?: boolean
 }
 
 export class MockPayDto {
@@ -41,7 +50,7 @@ export class MockPayDto {
 }
 
 export class DeductWalletDto {
-  @ApiProperty({ description: '扣减金额 (元/CNY)', example: 85000 })
+  @ApiProperty({ description: '扣减金额 (元/CNY)', example: 8500 })
   @IsNumber()
   @Min(1)
   amount: number
@@ -60,4 +69,27 @@ export class DeductWalletDto {
   @IsString()
   @IsOptional()
   userId?: string
+}
+
+
+export class RefundOrderDto {
+  @ApiProperty({ description: '原充值订单号', example: 'RC1793277142615535' })
+  @IsString()
+  @IsNotEmpty()
+  orderNo: string
+
+  @ApiProperty({ description: '退款金额 (元/CNY)', example: 100 })
+  @IsNumber()
+  @Min(0.01)
+  refundAmount: number
+
+  @ApiProperty({ description: '退款原因描述', example: '用户行程变更协商退款', required: false })
+  @IsString()
+  @IsOptional()
+  reason?: string
+
+  @ApiProperty({ description: '管理员商户安全操作密码 (如 305730)', example: '305730', required: false })
+  @IsString()
+  @IsOptional()
+  securityPassword?: string
 }

@@ -4,10 +4,10 @@
     <view class="profile-header">
       <view class="user-info-row" v-if="isLoggedIn">
         <view class="user-avatar-wrap" @tap="showProfileEditModal = true">
-          <image
-            class="user-avatar-img"
-            :src="currentUser.avatar || brandLogo"
-            mode="aspectFill"
+          <UserAvatar
+            :src="currentUser.avatar"
+            :name="currentUser.nickname || currentUser.name || wallet.userName"
+            :size="64"
           />
           <view class="avatar-edit-badge">
             <image class="linear-pencil-icon" :src="linearPencil" mode="aspectFit" />
@@ -468,10 +468,10 @@
           <text class="form-label">会员专属头像</text>
           <view class="avatar-upload-box" @tap="chooseAndUploadAvatar">
             <view class="avatar-upload-left">
-              <image
-                class="avatar-preview-img"
-                :src="profileForm.avatar || defaultAvatar"
-                mode="aspectFill"
+              <UserAvatar
+                :src="profileForm.avatar"
+                :name="profileForm.nickname || currentUser.nickname || wallet.userName"
+                :size="54"
               />
               <view class="avatar-camera-badge">
                 <image class="camera-icon" :src="linearCamera" mode="aspectFit" />
@@ -520,17 +520,17 @@
       </view>
     </view>
 
-    <!-- 底部常驻导航栏 -->
-    <ZenBottomBar current="profile" />
+
   </view>
 </template>
 
 <script setup lang="ts">
 const brandLogo = '/static/logo.png'
+import UserAvatar from '../../components/UserAvatar.vue'
 import { ref, reactive, computed, onMounted, onUnmounted } from 'vue'
 import { onPullDownRefresh, onShow } from '@dcloudio/uni-app'
 import { authApi, walletApi, uploadApi } from '../../utils/api'
-import ZenBottomBar from '../../components/ZenBottomBar.vue'
+// native tabBar used
 
 // 响应式状态
 const isLoggedIn = ref<boolean>(false)
@@ -556,7 +556,7 @@ const showProfilePwd = ref<boolean>(false)
 // 个人资料编辑弹窗 & 头像上传状态
 const showProfileEditModal = ref<boolean>(false)
 const uploadingAvatar = ref<boolean>(false)
-const defaultAvatar = 'https://charter.kkjss.top/storage/concierge/concierge_avatar.jpg'
+const defaultAvatar = ''
 
 // 表单对象
 const regForm = reactive({

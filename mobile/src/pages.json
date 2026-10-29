@@ -72,5 +72,25 @@
 		"navigationBarTitleText": "NAGIO",
 		"navigationBarBackgroundColor": "#FFFFFF",
 		"backgroundColor": "#FFFFFF"
+	},
+	"tabBar": {
+		"color": "#8E8E93",
+		"selectedColor": "#111111",
+		"borderStyle": "white",
+		"backgroundColor": "#FFFFFF",
+		"list": [
+			{
+				"pagePath": "pages/index/index",
+				"text": "首页",
+				"iconPath": "static/icons/tab-home.png",
+				"selectedIconPath": "static/icons/tab-home-active.png"
+			},
+			{
+				"pagePath": "pages/profile/index",
+				"text": "我的",
+				"iconPath": "static/icons/tab-user.png",
+				"selectedIconPath": "static/icons/tab-user-active.png"
+			}
+		]
 	}
 }

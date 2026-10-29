@@ -43,3 +43,8 @@ Thumbs.db
 *.njsproj
 *.sln
 *.sw?
+
+# WeChat Certs
+backend/certs/
+*.pem
+*.p12

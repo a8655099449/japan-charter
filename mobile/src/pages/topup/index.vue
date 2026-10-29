@@ -156,23 +156,94 @@ const selectTier = (tier: any) => {
 // 发起充值
 const handleInitiateTopup = async () => {
   if (isProcessing.value || !activeTier.value) return
+
+  // 游客拦截门禁：游客没有充值功能，必须先绑定手机号
+  const user = authApi.getUser()
+  const isGuest = user?.isGuest || wallet.value?.isGuest || false
+  if (isGuest) {
+    uni.showModal({
+      title: '需绑定手机号',
+      content: '您当前为游客体验身份，根据实名安全要求，会员储值充值前需前往【我的】页面授权绑定手机号升级为正式会员。',
+      confirmText: '去绑定',
+      cancelText: '稍后',
+      success: (modalRes) => {
+        if (modalRes.confirm) {
+          uni.switchTab({ url: '/pages/profile/index' })
+        }
+      },
+    })
+    return
+  }
+
   isProcessing.value = true
 
   try {
-    const uid = getCurrentUserId()
-    // 1. 创建充值单
+    const uid = user?.id || user?.userId || getCurrentUserId()
+    const openid = user?.openid || wallet.value?.openid || ''
+
+    // 1. 创建充值单并获取微信支付参数
     const rechargeRes = await walletApi.createRecharge({
       tierId: activeTier.value.id,
       amount: activeTier.value.amount,
-      paymentMethod: 'wechat',
+      paymentMethod: 'wechat_pay',
+      openid,
+      useRealPay: true,
     }, uid)
 
     const orderNo = rechargeRes.orderNo || `REC-${Date.now()}`
 
-    // 2. 模拟/真实微信支付收银台
+    // 2. 如果返回了真实微信支付参数 (微信小程序端调起微信支付原生收银台)
+    if (rechargeRes.payParams && !rechargeRes.isMock) {
+      // #ifdef MP-WEIXIN
+      uni.requestPayment({
+        provider: 'wxpay',
+        timeStamp: rechargeRes.payParams.timeStamp,
+        nonceStr: rechargeRes.payParams.nonceStr,
+        package: rechargeRes.payParams.package,
+        signType: rechargeRes.payParams.signType || 'RSA',
+        paySign: rechargeRes.payParams.paySign,
+        success: async () => {
+          uni.showLoading({ title: '正在核销入账...' })
+          try {
+            await walletApi.syncOrderStatus(orderNo)
+          } catch (syncErr) {
+            console.warn('同步订单状态异常:', syncErr)
+          }
+          uni.hideLoading()
+
+          uni.showToast({
+            title: '微信支付成功！已实时入账',
+            icon: 'success',
+            duration: 2000,
+          })
+
+          await loadData()
+          uni.$emit('wallet-updated')
+
+          setTimeout(() => {
+            uni.navigateBack()
+          }, 1500)
+        },
+        fail: (payErr: any) => {
+          console.warn('微信支付取消或失败:', payErr)
+          if (String(payErr?.errMsg).includes('cancel')) {
+            uni.showToast({ title: '已取消支付', icon: 'none' })
+          } else {
+            uni.showToast({ title: payErr?.errMsg || '支付未完成', icon: 'none' })
+          }
+        },
+        complete: () => {
+          isProcessing.value = false
+        },
+      })
+      return
+      // #endif
+    }
+
+    // 3. 浏览器 H5 或测试收银台降级体验
     uni.showModal({
       title: '微信支付确认',
-      content: `充值档位：${activeTier.value.name}\n实付金额：¥${Number(activeTier.value.amount).toLocaleString()} 元\n到账总额：¥${Number(activeTier.value.amount + (activeTier.value.bonus || 0)).toLocaleString()} 元\n\n点击【确认支付】完成微信安全支付。`,
+      content: `充值档位：${activeTier.value.name}\n实付金额：¥${Number(activeTier.value.amount).toLocaleString()} 元\n到账总额：¥${Number(activeTier.value.amount + (activeTier.value.bonus || 0)).toLocaleString()} 元\n\n点击【确认支付】完成支付体验。`,
       confirmText: '确认支付',
       cancelText: '取消',
       success: async (modalRes) => {
@@ -201,6 +272,7 @@ const handleInitiateTopup = async () => {
     })
   } catch (error: any) {
     console.error('发起充值失败:', error)
+    uni.showToast({ title: error?.message || '发起支付失败', icon: 'none' })
   } finally {
     isProcessing.value = false
   }

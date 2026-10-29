@@ -17,6 +17,7 @@ import {
   Megaphone,
   Compass,
   Crown,
+  Receipt,
 } from 'lucide-react'
 import { sidebarData } from './data/sidebar-data'
 import { NavGroup } from './nav-group'
@@ -36,6 +37,8 @@ const iconMap: Record<string, React.ElementType> = {
   Megaphone,
   Compass,
   Crown,
+  Receipt,
+  FileText,
 }
 
 // 静态路由与对应权限标识映射（用于兜底过滤）
@@ -43,6 +46,7 @@ const routePermissionMap: Record<string, string> = {
   '/marketing': 'marketing:view',
   '/products': 'product:view',
   '/members': 'member:view',
+  '/billing': 'billing:view',
   '/menu-management/users': 'system:user:list',
   '/menu-management/menus': 'system:menu:list',
   '/menu-management/roles': 'system:role:list',

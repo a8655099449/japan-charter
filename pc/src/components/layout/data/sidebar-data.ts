@@ -10,6 +10,7 @@ import {
   Megaphone,
   Compass,
   Crown,
+  Receipt,
 } from 'lucide-react'
 import { type SidebarData } from '../types'
 
@@ -54,6 +55,11 @@ export const sidebarData: SidebarData = {
           title: '会员管理',
           url: '/members',
           icon: Crown,
+        },
+        {
+          title: '账单管理',
+          url: '/billing',
+          icon: Receipt,
         },
         {
           title: '菜单管理',

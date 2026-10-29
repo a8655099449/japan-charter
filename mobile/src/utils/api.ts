@@ -172,8 +172,18 @@ export const walletApi = {
   getWallet: (userId?: string) => request<any>({ url: `/wallet?userId=${userId || 'USR-ROOT'}` }),
   getTransactions: (userId?: string) =>
     request<any[]>({ url: `/wallet/transactions?userId=${userId || 'USR-ROOT'}` }),
-  createRecharge: (data: { tierId: string; amount: number; paymentMethod?: string }, userId?: string) =>
-    request<any>({ url: `/wallet/recharge?userId=${userId || 'USR-ROOT'}`, method: 'POST', data }),
+  createRecharge: (
+    data: {
+      tierId?: string
+      amount: number
+      paymentMethod?: string
+      openid?: string
+      useRealPay?: boolean
+    },
+    userId?: string
+  ) => request<any>({ url: `/wallet/recharge?userId=${userId || 'USR-ROOT'}`, method: 'POST', data }),
+  syncOrderStatus: (orderNo: string) =>
+    request<any>({ url: `/wallet/order/${orderNo}/status` }),
   mockPay: (data: { orderNo: string; result?: 'success' | 'failed' }) =>
     request<any>({ url: '/wallet/mock-pay', method: 'POST', data }),
   deduct: (

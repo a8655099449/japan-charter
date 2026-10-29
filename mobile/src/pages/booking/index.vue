@@ -355,6 +355,24 @@ const selectPayMethod = (method: 'balance' | 'wechat') => {
 const handleSubmitOrder = async () => {
   if (isSubmitting.value) return
 
+  // 游客拦截门禁：游客没有下单预约功能，必须先绑定手机号
+  const user = authApi.getUser()
+  const isGuest = user?.isGuest || wallet.value?.isGuest || false
+  if (isGuest) {
+    uni.showModal({
+      title: '需绑定手机号',
+      content: '您当前为游客体验身份，根据日本包车营运合规与实名乘车要求，预约包车前需前往【我的】页面授权绑定手机号升级为正式会员。',
+      confirmText: '去绑定',
+      cancelText: '稍后',
+      success: (res) => {
+        if (res.confirm) {
+          uni.switchTab({ url: '/pages/profile/index' })
+        }
+      },
+    })
+    return
+  }
+
   if (!formData.value.pickupLocation.trim()) {
     uni.showToast({ title: '请输入上车接驾酒店或地点', icon: 'none' })
     return

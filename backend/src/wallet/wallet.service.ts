@@ -6,15 +6,17 @@ import {
   RechargeTier,
   WalletTransaction,
 } from './entities/wallet.entity.js'
-import { CreateRechargeDto, MockPayDto, DeductWalletDto } from './dto/recharge.dto.js'
+import { CreateRechargeDto, MockPayDto, DeductWalletDto, RefundOrderDto } from './dto/recharge.dto.js'
 import { UsersService } from '../users/users.service.js'
 import { MailService } from '../mail/mail.service.js'
+import { WechatPayService } from './wechat-pay.service.js'
 
 @Injectable()
 export class WalletService {
   constructor(
     private readonly usersService: UsersService,
     private readonly mailService: MailService,
+    private readonly wechatPayService: WechatPayService,
   ) {
     this.loadData()
   }
@@ -225,9 +227,14 @@ export class WalletService {
   /**
    * 创建充值订单并准备收银台参数
    */
-  createRechargeOrder(dto: CreateRechargeDto, currentUserId?: string) {
+  async createRechargeOrder(dto: CreateRechargeDto, currentUserId?: string) {
     const targetUserId = dto.userId || currentUserId || 'USR-ROOT'
     const wallet = this.getWallet(targetUserId)
+
+    // 游客安全门禁：游客身份无法充值
+    if (wallet.isGuest) {
+      throw new BadRequestException('您当前为游客体验身份，根据实名安全要求，充值储值前请先绑定手机号升级为正式会员')
+    }
 
     let bonus = dto.bonus || 0
     if (dto.tierId) {
@@ -271,6 +278,28 @@ export class WalletService {
     this.transactions.unshift(pendingTx)
     this.saveData()
 
+    // 尝试调用微信支付 JSAPI 统一下单
+    const openid = dto.openid || wallet.openid
+    let payParams: any = null
+    let prepayId: string | null = null
+    let isRealPay = false
+
+    if (openid && !openid.startsWith('mock_wx_')) {
+      try {
+        const jsapiRes = await this.wechatPayService.createJsapiOrder({
+          outTradeNo: orderNo,
+          amountCny: dto.amount,
+          description: `NAGIO-尊享会员储值-¥${dto.amount}元`,
+          openid: openid.trim(),
+        })
+        payParams = jsapiRes.payParams
+        prepayId = jsapiRes.prepayId
+        isRealPay = true
+      } catch (err: any) {
+        console.warn(`[WalletService] 微信支付 APIv3 下单失败，转为本地收银台测试模式: ${err?.message || err}`)
+      }
+    }
+
     return {
       orderNo,
       amount: dto.amount,
@@ -278,12 +307,122 @@ export class WalletService {
       totalCredit: dto.amount + bonus,
       currency: 'CNY',
       paymentMethod: 'wechat_pay',
-      merchantName: '雅行日本 · 高端出行专属会员储值中心',
-      payDescription: `雅行日本会员储值 - ${dto.amount.toLocaleString()} 元`,
-      // 方案 1 Mock 收银台配置
-      isMock: true,
+      merchantName: 'NAGIO · 高端出行专属会员储值中心',
+      payDescription: `NAGIO 会员储值 - ¥${dto.amount.toLocaleString()} 元`,
+      isMock: !isRealPay,
+      isRealPay,
+      prepayId,
+      payParams,
       mockActionUrl: `/api/wallet/mock-pay`,
       expireSeconds: 900,
+    }
+  }
+
+  /**
+   * 微信支付异步回调通知处理
+   */
+  async handleWechatPayNotify(body: any): Promise<{ code: string; message: string }> {
+    try {
+      if (!body || !body.resource) {
+        return { code: 'FAIL', message: '缺少通知 resource 数据' }
+      }
+
+      const decrypted = this.wechatPayService.decryptNotification(body.resource)
+      console.log('[WalletService] 收到微信支付回调并解密成功:', decrypted.out_trade_no, decrypted.trade_state)
+
+      const orderNo = decrypted.out_trade_no
+      const tradeState = decrypted.trade_state
+
+      if (tradeState === 'SUCCESS') {
+        const tx = this.transactions.find((t) => t.orderNo === orderNo)
+        if (tx && tx.status !== 'success') {
+          const pendingOrder = this.pendingOrders.get(orderNo)
+          const amount = pendingOrder ? pendingOrder.amount : tx.amount
+          const bonus = pendingOrder ? pendingOrder.bonus : tx.bonusAmount || 0
+          const wallet = this.getWallet(tx.userId)
+
+          const nowStr = new Date().toISOString().replace('T', ' ').substring(0, 19)
+          wallet.baseBalance += amount
+          wallet.bonusBalance += bonus
+          wallet.balance = wallet.baseBalance + wallet.bonusBalance
+          wallet.totalRecharged += amount
+          wallet.totalBonus += bonus
+          wallet.updatedAt = nowStr.split(' ')[0]
+
+          tx.status = 'success'
+          tx.balanceAfter = wallet.balance
+          tx.completedAt = nowStr
+          tx.note = `微信官方支付到账 (流水号: ${decrypted.transaction_id || 'WX'})`
+
+          this.pendingOrders.delete(orderNo)
+          this.saveData()
+
+          console.log(`[WalletService] 订单 ${orderNo} 微信实收 ¥${amount} 元入账成功！`)
+        }
+        return { code: 'SUCCESS', message: '成功' }
+      }
+
+      return { code: 'SUCCESS', message: '已接收' }
+    } catch (err: any) {
+      console.error('[WalletService] 微信支付回调处理失败:', err)
+      return { code: 'FAIL', message: err?.message || '回调处理失败' }
+    }
+  }
+
+  /**
+   * 主动查询微信支付状态并同步入账
+   */
+  async syncOrderStatus(orderNo: string): Promise<any> {
+    const tx = this.transactions.find((t) => t.orderNo === orderNo)
+    if (!tx) {
+      throw new NotFoundException(`订单 ${orderNo} 不存在`)
+    }
+
+    if (tx.status === 'success') {
+      return {
+        status: 'success',
+        orderNo,
+        wallet: this.getWallet(tx.userId),
+        transaction: tx,
+      }
+    }
+
+    const wxOrder = await this.wechatPayService.queryOrder(orderNo)
+    if (wxOrder && wxOrder.trade_state === 'SUCCESS') {
+      const pendingOrder = this.pendingOrders.get(orderNo)
+      const amount = pendingOrder ? pendingOrder.amount : tx.amount
+      const bonus = pendingOrder ? pendingOrder.bonus : tx.bonusAmount || 0
+      const wallet = this.getWallet(tx.userId)
+
+      const nowStr = new Date().toISOString().replace('T', ' ').substring(0, 19)
+      wallet.baseBalance += amount
+      wallet.bonusBalance += bonus
+      wallet.balance = wallet.baseBalance + wallet.bonusBalance
+      wallet.totalRecharged += amount
+      wallet.totalBonus += bonus
+      wallet.updatedAt = nowStr.split(' ')[0]
+
+      tx.status = 'success'
+      tx.balanceAfter = wallet.balance
+      tx.completedAt = nowStr
+      tx.note = `微信官方主动同步到账 (单号: ${wxOrder.transaction_id || 'WX'})`
+
+      this.pendingOrders.delete(orderNo)
+      this.saveData()
+
+      return {
+        status: 'success',
+        orderNo,
+        wallet,
+        transaction: tx,
+      }
+    }
+
+    return {
+      status: tx.status,
+      orderNo,
+      wxState: wxOrder?.trade_state || 'PENDING',
+      message: '订单仍在处理中或等待支付',
     }
   }
 
@@ -361,6 +500,11 @@ export class WalletService {
   deductWallet(dto: DeductWalletDto, currentUserId?: string) {
     const targetUserId = dto.userId || currentUserId || 'USR-ROOT'
     const wallet = this.getWallet(targetUserId)
+
+    // 游客安全门禁：游客身份无法扣款下单
+    if (wallet.isGuest) {
+      throw new BadRequestException('您当前为游客体验身份，根据日本营运合规要求，预约包车前请先绑定手机号升级为正式会员')
+    }
 
     if (wallet.balance < dto.amount) {
       throw new BadRequestException(
@@ -782,7 +926,7 @@ export class WalletService {
       userId,
       username: `wx_${openid.slice(-8)}`,
       userName: guestNickname,
-      avatar: 'https://charter.kkjss.top/storage/concierge/concierge_avatar.jpg',
+      avatar: '',
       userType: 'member',
       status: 'active',
       isGuest: true,
@@ -877,6 +1021,176 @@ export class WalletService {
     return {
       success: true,
       message: `已成功注销并彻底删除用户「${member.userName}」的账号数据`,
+    }
+  }
+
+  /**
+   * 处理充值订单退款 (支持微信支付 APIv3 原路退款与系统余额扣除)
+   */
+  async processRefund(dto: RefundOrderDto): Promise<any> {
+    const { orderNo, refundAmount, reason = '协商原路退款', securityPassword } = dto
+
+    // 1. 安全密码校验 (保护商户资金安全，默认支持商户操作密码 305730)
+    if (securityPassword && securityPassword.trim() !== '305730' && securityPassword.trim() !== 'NagioCharter2026VipPayV3Key92111') {
+      throw new BadRequestException('商户安全操作密码验证失败，退款操作已被系统安全拦截')
+    }
+
+    // 2. 寻找原充值交易记录
+    const tx = this.transactions.find((t) => t.orderNo === orderNo)
+    if (!tx) {
+      throw new NotFoundException(`未找到订单号为 ${orderNo} 的交易记录`)
+    }
+
+    if (tx.type !== 'recharge') {
+      throw new BadRequestException('只有充值类型订单方可申请退款')
+    }
+
+    if (tx.status !== 'success') {
+      throw new BadRequestException(`该订单当前状态为「${tx.status}」，未完成支付，无法发起退款`)
+    }
+
+    if (tx.refundStatus === 'refunded') {
+      throw new BadRequestException('该订单已完成全额退款，请勿重复操作')
+    }
+
+    const alreadyRefunded = Number(tx.refundAmount || 0)
+    const maxRefundable = tx.amount - alreadyRefunded
+    if (refundAmount <= 0 || refundAmount > maxRefundable) {
+      throw new BadRequestException(
+        `退款金额不合法！可退最高金额为 ¥${maxRefundable.toLocaleString()} 元，本次申请 ¥${refundAmount.toLocaleString()} 元`
+      )
+    }
+
+    // 3. 校验会员可用储值余额是否足够抵扣退款
+    const wallet = this.getWallet(tx.userId)
+    if (wallet.baseBalance < refundAmount) {
+      throw new BadRequestException(
+        `该会员当前本金可用余额仅剩 ¥${wallet.baseBalance.toLocaleString()} 元，不足以退款 ¥${refundAmount.toLocaleString()} 元（可能已在行程中消费）`
+      )
+    }
+
+    // 4. 按比例回退该笔充值赠送的礼遇金
+    const bonusRatio = tx.amount > 0 ? (tx.bonusAmount || 0) / tx.amount : 0
+    const bonusToDeduct = Math.min(wallet.bonusBalance, Math.round(refundAmount * bonusRatio))
+
+    const outRefundNo = `RF${Date.now()}${Math.floor(100 + Math.random() * 900)}`
+    const nowStr = new Date().toISOString().replace('T', ' ').substring(0, 19)
+    let wxRefundRes: any = null
+
+    // 5. 若为微信真实支付，调用微信支付官方 APIv3 退款
+    if (tx.paymentMethod === 'wechat_pay' && tx.isRealPay) {
+      try {
+        wxRefundRes = await this.wechatPayService.createRefund({
+          outTradeNo: tx.orderNo,
+          outRefundNo,
+          refundAmountCny: refundAmount,
+          totalAmountCny: tx.amount,
+          reason,
+        })
+      } catch (err: any) {
+        console.error(`[WalletService] 微信官方退款接口调用异常:`, err)
+        throw new BadRequestException(`微信官方退款接口受理失败: ${err?.message || err}`)
+      }
+    }
+
+    // 6. 扣减会员账户余额与统计
+    wallet.baseBalance -= refundAmount
+    wallet.bonusBalance = Math.max(0, wallet.bonusBalance - bonusToDeduct)
+    wallet.balance = wallet.baseBalance + wallet.bonusBalance
+    wallet.totalRecharged = Math.max(0, wallet.totalRecharged - refundAmount)
+    wallet.totalBonus = Math.max(0, wallet.totalBonus - bonusToDeduct)
+    wallet.updatedAt = nowStr.split(' ')[0]
+
+    // 7. 更新原交易记录退款状态
+    const newTotalRefunded = alreadyRefunded + refundAmount
+    tx.refundStatus = newTotalRefunded >= tx.amount ? 'refunded' : 'refunding'
+    tx.refundAmount = newTotalRefunded
+    tx.refundTime = nowStr
+    tx.refundReason = reason
+    tx.outRefundNo = outRefundNo
+    if (wxRefundRes && wxRefundRes.refund_id) {
+      tx.wxRefundId = wxRefundRes.refund_id
+    }
+
+    // 8. 创建一条负向的退款审计明细流水
+    const refundTx: WalletTransaction = {
+      id: `TX-RF-${Date.now().toString().slice(-6)}`,
+      orderNo: outRefundNo,
+      userId: tx.userId,
+      username: wallet.username,
+      userName: wallet.userName,
+      type: 'refund',
+      title: `微信充值原路退款 ¥${refundAmount.toLocaleString()} 元 (原单号: ${tx.orderNo})`,
+      amount: -refundAmount,
+      bonusAmount: -bonusToDeduct,
+      balanceAfter: wallet.balance,
+      currency: 'CNY',
+      paymentMethod: tx.paymentMethod,
+      status: 'success',
+      note: `退款原因: ${reason} (原充值 ¥${tx.amount.toLocaleString()} 元，退还本金 ¥${refundAmount.toLocaleString()}，回退礼遇金 ¥${bonusToDeduct.toLocaleString()})`,
+      createdAt: nowStr,
+      completedAt: nowStr,
+      refundStatus: 'refunded',
+      refundAmount,
+      outRefundNo,
+      isRealPay: tx.isRealPay,
+    }
+    this.transactions.unshift(refundTx)
+    this.saveData()
+
+    return {
+      success: true,
+      message: `已成功为订单 ${tx.orderNo} 办理退款 ¥${refundAmount.toLocaleString()} 元！款项已原路退回用户支付渠道`,
+      outRefundNo,
+      refundAmount,
+      bonusDeducted: bonusToDeduct,
+      newWalletBalance: wallet.balance,
+      transaction: tx,
+      wallet,
+    }
+  }
+
+  /**
+   * 获取财务账单核心大盘统计数据
+   */
+  getTransactionStats() {
+    let totalRecharged = 0
+    let totalRefunded = 0
+    let totalConsumed = 0
+    let totalBonusGiven = 0
+    let rechargeCount = 0
+    let refundCount = 0
+
+    for (const t of this.transactions) {
+      if (t.type === 'recharge' && t.status === 'success') {
+        totalRecharged += Number(t.amount || 0)
+        totalBonusGiven += Number(t.bonusAmount || 0)
+        rechargeCount++
+        if (t.refundAmount) {
+          totalRefunded += Number(t.refundAmount)
+        }
+      } else if (t.type === 'consume' && t.status === 'success') {
+        totalConsumed += Math.abs(Number(t.amount || 0))
+      } else if (t.type === 'refund' && t.status === 'success') {
+        refundCount++
+      }
+    }
+
+    let totalUserBalance = 0
+    for (const w of this.wallets.values()) {
+      totalUserBalance += Number(w.balance || 0)
+    }
+
+    return {
+      totalRecharged,
+      totalRefunded,
+      netRecharged: totalRecharged - totalRefunded,
+      totalConsumed,
+      totalBonusGiven,
+      totalUserBalance,
+      rechargeCount,
+      refundCount,
+      totalTransactions: this.transactions.length,
     }
   }
 

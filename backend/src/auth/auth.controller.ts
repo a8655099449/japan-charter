@@ -213,6 +213,7 @@ export class AuthController {
         role: 'member',
         roleName: member.tierName,
         isVip: true,
+        openid: member.openid || '',
       },
       member,
     }
@@ -410,6 +411,7 @@ export class AuthController {
         isVip: !member.isGuest,
         isGuest: member.isGuest,
         status: member.status || 'active',
+        openid: member.openid || '',
       },
       member,
     }
@@ -436,6 +438,7 @@ export class AuthController {
         isVip: true,
         isGuest: false,
         status: member.status || 'active',
+        openid: member.openid || '',
       },
       member,
     }

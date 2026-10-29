@@ -220,8 +220,7 @@
       </view>
     </view>
 
-    <!-- 底部常驻导航栏 -->
-    <ZenBottomBar current="home" />
+
   </view>
 </template>
 
@@ -230,7 +229,7 @@ const brandLogo = '/static/logo.png'
 import { ref, computed, onMounted } from 'vue'
 import { onPullDownRefresh } from '@dcloudio/uni-app'
 import { marketingApi, productsApi } from '../../utils/api'
-import ZenBottomBar from '../../components/ZenBottomBar.vue'
+// native tabBar used
 
 // 响应式状态
 const config = ref<any>({})

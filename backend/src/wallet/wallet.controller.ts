@@ -13,7 +13,7 @@ import {
 } from '@nestjs/common'
 import { ApiTags, ApiOperation, ApiQuery } from '@nestjs/swagger'
 import { WalletService } from './wallet.service.js'
-import { CreateRechargeDto, MockPayDto, DeductWalletDto } from './dto/recharge.dto.js'
+import { CreateRechargeDto, MockPayDto, DeductWalletDto, RefundOrderDto } from './dto/recharge.dto.js'
 
 @ApiTags('会员钱包与储值充值')
 @Controller('wallet')
@@ -51,6 +51,32 @@ export class WalletController {
   @ApiOperation({ summary: '发起会员储值充值 (生成充值订单与微信收银台参数)' })
   createRecharge(@Body() dto: CreateRechargeDto, @Query('userId') currentUserId?: string) {
     return this.walletService.createRechargeOrder(dto, currentUserId)
+  }
+
+  @Post('pay/notify')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: '【微信支付官方回调通知】接收微信支付 APIv3 异步回调报文并自动入账' })
+  handleWechatPayNotify(@Body() body: any) {
+    return this.walletService.handleWechatPayNotify(body)
+  }
+
+  @Get('order/:orderNo/status')
+  @ApiOperation({ summary: '主动同步查询充值订单状态 (微信官方接口对账)' })
+  syncOrderStatus(@Param('orderNo') orderNo: string) {
+    return this.walletService.syncOrderStatus(orderNo)
+  }
+
+  @Get('stats')
+  @ApiOperation({ summary: '获取财务账单与资金流水大盘统计' })
+  getTransactionStats() {
+    return this.walletService.getTransactionStats()
+  }
+
+  @Post('refund')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: '处理充值订单原路退款 (微信支付 APIv3 / 系统退款)' })
+  processRefund(@Body() dto: RefundOrderDto) {
+    return this.walletService.processRefund(dto)
   }
 
   @Post('mock-pay')

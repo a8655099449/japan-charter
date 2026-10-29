@@ -119,6 +119,10 @@ export const walletApi = {
     http.patch(`/wallet/member/${userId}/status`, { status }),
   deleteMember: (userId: string): Promise<{ success: boolean; message: string }> =>
     http.delete(`/wallet/member/${userId}`),
+  refund: (data: { orderNo: string; refundAmount: number; reason?: string; securityPassword?: string }): Promise<any> =>
+    http.post('/wallet/refund', data),
+  getStats: (): Promise<any> =>
+    http.get('/wallet/stats'),
 }
 
 export const marketingApi = {

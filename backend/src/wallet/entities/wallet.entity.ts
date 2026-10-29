@@ -57,4 +57,11 @@ export interface WalletTransaction {
   note?: string
   createdAt: string
   completedAt?: string
+  refundStatus?: 'none' | 'refunding' | 'refunded'
+  refundAmount?: number
+  refundTime?: string
+  refundReason?: string
+  outRefundNo?: string
+  wxRefundId?: string
+  isRealPay?: boolean
 }

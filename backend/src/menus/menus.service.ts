@@ -337,6 +337,31 @@ export class MenusService {
         },
       ],
     },
+    {
+      id: 'MENU-BILLING',
+      title: '账单管理',
+      path: '/billing',
+      component: '@/features/billing/index.tsx',
+      icon: 'Receipt',
+      sort: 5,
+      type: 'menu',
+      permission: 'billing:view',
+      visible: true,
+      keepAlive: true,
+      parentId: null,
+      children: [
+        {
+          id: 'BTN-BILLING-REFUND',
+          title: '充值退款',
+          path: '',
+          sort: 1,
+          type: 'button',
+          permission: 'billing:refund',
+          visible: true,
+          parentId: 'MENU-BILLING',
+        },
+      ],
+    },
   ]
 
   /**
