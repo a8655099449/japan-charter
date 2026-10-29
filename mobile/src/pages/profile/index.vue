@@ -6,7 +6,7 @@
         <view class="user-avatar-wrap" @tap="showProfileEditModal = true">
           <image
             class="user-avatar-img"
-            :src="currentUser.avatar || 'https://charter.kkjss.top/storage/drivers/tanaka.jpg'"
+            :src="currentUser.avatar || brandLogo"
             mode="aspectFill"
           />
           <view class="avatar-edit-badge">
@@ -47,7 +47,7 @@
       <!-- 未登录游客顶栏：极简轻量，全线性图标，突出登录按钮 -->
       <view class="user-info-row guest-row" v-else @tap="openAuthModal('pwd-login')">
         <view class="user-avatar-wrap guest">
-          <image class="user-avatar-img brand-avatar-logo" src="/static/logo.png" mode="aspectFit" />
+          <image class="brand-avatar-logo" :src="brandLogo" mode="aspectFit" />
         </view>
         <view class="user-text-meta">
           <view class="user-name-line">
@@ -526,6 +526,7 @@
 </template>
 
 <script setup lang="ts">
+const brandLogo = '/static/logo.png'
 import { ref, reactive, computed, onMounted, onUnmounted } from 'vue'
 import { onPullDownRefresh, onShow } from '@dcloudio/uni-app'
 import { authApi, walletApi, uploadApi } from '../../utils/api'
@@ -1790,6 +1791,14 @@ const goToConcierge = () => {
   color: #111111;
   border-radius: 14px;
   border: none;
+}
+
+
+.brand-avatar-logo {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  display: block;
 }
 
 </style>

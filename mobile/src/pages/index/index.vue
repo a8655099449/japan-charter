@@ -6,7 +6,7 @@
         <text class="brand-sub">{{ config.brandSub || 'NAGIO VIP PRIVATE FLEET' }}</text>
         <view class="brand-title-row">
           <view class="brand-title-left">
-            <image class="brand-logo-img" src="/static/logo.png" mode="aspectFit" />
+            <image class="brand-logo-img" :src="brandLogo" mode="aspectFit" />
             <text class="brand-title">{{ config.brandTitle || 'NAGIO · 私享专车' }}</text>
           </view>
           <view class="concierge-status-pill" @tap="openConcierge">
@@ -226,6 +226,7 @@
 </template>
 
 <script setup lang="ts">
+const brandLogo = '/static/logo.png'
 import { ref, computed, onMounted } from 'vue'
 import { onPullDownRefresh } from '@dcloudio/uni-app'
 import { marketingApi, productsApi } from '../../utils/api'
