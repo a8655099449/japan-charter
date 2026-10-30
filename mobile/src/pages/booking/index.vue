@@ -13,7 +13,7 @@
             </view>
             <view class="summary-price-row">
               <text class="summary-price-num">¥{{ Number(product.memberPrice || product.originalPrice).toLocaleString() }}</text>
-              <text class="summary-vip-pill">黑金8.8折</text>
+              <text class="summary-vip-pill" v-if="hasUserDiscount">{{ userDiscountText }}</text>
             </view>
           </view>
         </view>
@@ -91,12 +91,12 @@
 
           <view class="fee-row">
             <text class="fee-label">官方标准资费</text>
-            <text class="fee-value">¥{{ Number(product.originalPrice || 4200).toLocaleString() }}</text>
+            <text class="fee-value">¥{{ originalPrice.toLocaleString() }}</text>
           </view>
 
-          <view class="fee-row">
-            <text class="fee-label">黑金会员尊享 8.8 折立减</text>
-            <text class="fee-value discount">-¥{{ Number((product.originalPrice || 4200) - payAmount).toLocaleString() }}</text>
+          <view class="fee-row" v-if="hasUserDiscount">
+            <text class="fee-label">会员充值专享 {{ userDiscountText }} 立减</text>
+            <text class="fee-value discount">-¥{{ discountDeductAmount.toLocaleString() }}</text>
           </view>
 
           <view class="fee-row total">
@@ -238,10 +238,38 @@ const driverOptions = computed(() => {
 
 const walletBalance = computed(() => Number(wallet.value.balance || 0))
 
+const userDiscountRate = computed(() => {
+  const rate = Number(wallet.value?.discountRate)
+  if (!isNaN(rate) && rate > 0 && rate < 1.0) {
+    return rate
+  }
+  return 1.0
+})
+
+const hasUserDiscount = computed(() => userDiscountRate.value < 1.0)
+
+const userDiscountText = computed(() => {
+  if (wallet.value?.discountText) return wallet.value.discountText
+  if (hasUserDiscount.value) {
+    return `${(userDiscountRate.value * 10).toFixed(1)}折`
+  }
+  return ''
+})
+
+const originalPrice = computed(() => {
+  return Number(product.value.originalPrice || 4200)
+})
+
 const payAmount = computed(() => {
-  if (product.value.memberPrice) return Number(product.value.memberPrice)
-  if (product.value.originalPrice) return Math.round(Number(product.value.originalPrice) * 0.88)
-  return 3696
+  const orig = originalPrice.value
+  if (hasUserDiscount.value) {
+    return Math.round(orig * userDiscountRate.value)
+  }
+  return orig
+})
+
+const discountDeductAmount = computed(() => {
+  return Math.max(0, originalPrice.value - payAmount.value)
 })
 
 onLoad(async (query: any) => {

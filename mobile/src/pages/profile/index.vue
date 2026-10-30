@@ -28,7 +28,7 @@
         <view class="guest-upgrade-banner" v-if="isGuestUser">
           <view class="upgrade-tip-left">
             <text class="upgrade-title">当前为游客体验身份</text>
-            <text class="upgrade-sub">一键授权手机号，激活全单8.8折与正式会员</text>
+            <text class="upgrade-sub">一键授权手机号，升级正式会员并激活充值折扣权益</text>
           </view>
           <!-- #ifdef MP-WEIXIN -->
           <button
@@ -103,7 +103,7 @@
               <text class="sub-info-label">本金：¥{{ Number(wallet.baseBalance || 0).toLocaleString() }}</text>
               <text class="sub-info-label">赠金：¥{{ Number(wallet.bonusBalance || 0).toLocaleString() }}</text>
             </view>
-            <view class="card-discount-tag">{{ isVipTier ? '全单 8.8 折专享' : '标准费率' }}</view>
+            <view class="card-discount-tag">{{ wallet.hasDiscount && wallet.discountText ? '全单 ' + wallet.discountText + ' 专享' : '标准费率' }}</view>
           </view>
         </view>
 

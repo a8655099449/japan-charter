@@ -15,7 +15,7 @@
           <view class="balance-detail-pills">
             <text class="pill-item">本金：¥{{ Number(wallet.baseBalance || 0).toLocaleString() }}</text>
             <text class="pill-item">礼遇金：¥{{ Number(wallet.bonusBalance || 0).toLocaleString() }}</text>
-            <text class="pill-item highlight">全日包车 8.8 折</text>
+            <text class="pill-item highlight">{{ wallet.hasDiscount && wallet.discountText ? '已享全单 ' + wallet.discountText : '充值达标享专属折扣' }}</text>
           </view>
         </view>
 

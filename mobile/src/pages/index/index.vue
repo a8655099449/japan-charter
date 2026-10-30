@@ -149,12 +149,13 @@
                 <view class="route-price-bar">
                   <view class="price-left">
                     <view class="member-price-row">
-                      <text class="member-label">会员尊享</text>
+                      <text class="member-label">包车日租</text>
                       <text class="currency-symbol">¥</text>
-                      <text class="price-val">{{ Number(prd.memberPrice || prd.originalPrice).toLocaleString() }}</text>
-                      <text class="vip-discount-tag">8.8折</text>
+                      <text class="price-val">{{ Number(hasUserDiscount ? Math.round(prd.originalPrice * userDiscountRate) : prd.originalPrice).toLocaleString() }}</text>
+                      <text class="vip-discount-tag" v-if="hasUserDiscount">{{ userDiscountText }}</text>
                     </view>
-                    <text class="original-price-del">原价 ¥{{ Number(prd.originalPrice).toLocaleString() }}</text>
+                    <text class="original-price-del" v-if="hasUserDiscount">标准资费 ¥{{ Number(prd.originalPrice).toLocaleString() }}</text>
+                    <text class="original-price-del" v-else>正规商业资质 · 10小时日租</text>
                   </view>
                   <view class="btn-book-action" @tap.stop="goToBooking(prd.id)">
                     <text class="btn-book-text">立即预订</text>

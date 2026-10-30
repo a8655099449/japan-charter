@@ -27,14 +27,19 @@
             <view class="price-left">
               <view class="price-row">
                 <text class="price-currency">¥</text>
-                <text class="price-main">{{ Number(product.memberPrice || product.originalPrice).toLocaleString() }}</text>
-                <text class="vip-tag">黑金8.8折</text>
+                <text class="price-main">{{ Number(hasUserDiscount ? Math.round(product.originalPrice * userDiscountRate) : (product.memberPrice || product.originalPrice)).toLocaleString() }}</text>
+                <text class="vip-tag" v-if="hasUserDiscount">{{ userDiscountText }}</text>
               </view>
-              <text class="price-del">官方原价 ¥{{ Number(product.originalPrice).toLocaleString() }}</text>
+              <text class="price-del" v-if="hasUserDiscount">官方标准资费 ¥{{ Number(product.originalPrice).toLocaleString() }}</text>
+              <text class="price-del" v-else>官方标准原价（充值可享会员折上折）</text>
             </view>
-            <view class="save-tip-box">
-              <text class="save-text">为会员立省</text>
-              <text class="save-num">¥{{ Number((product.originalPrice || 0) - (product.memberPrice || 0)).toLocaleString() }}</text>
+            <view class="save-tip-box" v-if="hasUserDiscount">
+              <text class="save-text">充值会员立省</text>
+              <text class="save-num">¥{{ Number(product.originalPrice - Math.round(product.originalPrice * userDiscountRate)).toLocaleString() }}</text>
+            </view>
+            <view class="save-tip-box" v-else>
+              <text class="save-text">全日尊享</text>
+              <text class="save-num">绿牌品质保障</text>
             </view>
           </view>
         </view>
@@ -139,6 +144,14 @@ import { productsApi } from '../../utils/api'
 
 const productId = ref<string>('')
 const product = ref<any>({})
+const wallet = ref<any>({})
+const userDiscountRate = computed(() => {
+  const r = Number(wallet.value?.discountRate)
+  return !isNaN(r) && r > 0 && r < 1 ? r : 1.0
+})
+const hasUserDiscount = computed(() => userDiscountRate.value < 1.0)
+const userDiscountText = computed(() => wallet.value?.discountText || `${(userDiscountRate.value * 10).toFixed(1)}折`)
+
 
 const linearConcierge = '/static/icons/concierge.png'
 
@@ -150,6 +163,12 @@ const galleryImages = computed(() => {
 })
 
 onLoad(async (query: any) => {
+  try {
+    const u = authApi.getUser()
+    const uid = u?.id || u?.username || 'USR-ROOT'
+    const w = await walletApi.getWallet(uid)
+    if (w) wallet.value = w
+  } catch (e) {}
   if (query?.id) {
     productId.value = query.id
     try {

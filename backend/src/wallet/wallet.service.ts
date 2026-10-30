@@ -4,6 +4,7 @@ import * as path from 'path'
 import {
   WalletItem,
   RechargeTier,
+  DiscountTier,
   WalletTransaction,
 } from './entities/wallet.entity.js'
 import { CreateRechargeDto, MockPayDto, DeductWalletDto, RefundOrderDto } from './dto/recharge.dto.js'
@@ -31,6 +32,10 @@ export class WalletService {
 
   private get transactionsFile() {
     return path.join(this.dataDir, 'transactions.json')
+  }
+
+    private get discountTiersFile() {
+    return path.join(this.dataDir, 'discount_tiers.json')
   }
 
   private get tiersFile() {
@@ -61,6 +66,15 @@ export class WalletService {
       } else {
         this.saveTiers()
       }
+      if (fs.existsSync(this.discountTiersFile)) {
+        const raw = fs.readFileSync(this.discountTiersFile, 'utf-8')
+        const loaded = JSON.parse(raw)
+        if (Array.isArray(loaded) && loaded.length > 0) {
+          this.discountTiers = loaded
+        }
+      } else {
+        this.saveDiscountTiers()
+      }
     } catch (e) {
       console.warn('[WalletService] 加载持久化会员数据异常，初始化为空数据:', e)
       this.wallets = new Map()
@@ -81,6 +95,8 @@ export class WalletService {
   }
 
   // 尊享充值档位预置
+    private discountTiers: DiscountTier[] = []
+
   private tiers: RechargeTier[] = [
     {
       id: 'tier_5000',
@@ -266,7 +282,7 @@ export class WalletService {
 
   getWallet(userId: string): WalletItem {
     const existing = this.wallets.get(userId)
-    if (existing) return existing
+    if (existing) return this.enrichWalletDiscount(existing)
 
     // 若无钱包，尝试查询用户并初始化
     let userName = 'VIP 贵宾会员'
@@ -296,7 +312,7 @@ export class WalletService {
     }
     this.wallets.set(userId, newWallet)
     this.saveData()
-    return newWallet
+    return this.enrichWalletDiscount(newWallet)
   }
 
   getAllWallets(): WalletItem[] {
@@ -1114,8 +1130,7 @@ export class WalletService {
     member.phone = finalPhone
     member.isGuest = false
     member.tierName = '正式会员'
-    member.discountRate = 0.88 // 尊享 8.8 折专享
-    member.updatedAt = new Date().toISOString().split('T')[0]
+        member.updatedAt = new Date().toISOString().split('T')[0]
 
     this.saveData()
     return member
@@ -1328,4 +1343,174 @@ export class WalletService {
     }
   }
 
+
+  private saveDiscountTiers() {
+    try {
+      if (!fs.existsSync(this.dataDir)) fs.mkdirSync(this.dataDir, { recursive: true })
+      if (!this.discountTiers || this.discountTiers.length === 0) {
+        this.discountTiers = [
+          {
+            id: 'disc_1000',
+            name: '尊享白银卡档',
+            minRechargeAmount: 1000,
+            discount: 0.95,
+            badge: '9.5折',
+            description: '累计充值满 1,000 元，享受全单 9.5 折专享礼遇',
+            sortOrder: 1,
+            isEnabled: true,
+            createdAt: '2026-10-30',
+          },
+          {
+            id: 'disc_5000',
+            name: '尊享黄金卡档',
+            minRechargeAmount: 5000,
+            discount: 0.92,
+            badge: '9.2折',
+            description: '累计充值满 5,000 元，享受全单 9.2 折专享礼遇',
+            sortOrder: 2,
+            isEnabled: true,
+            createdAt: '2026-10-30',
+          },
+          {
+            id: 'disc_10000',
+            name: '尊享黑金卡档',
+            minRechargeAmount: 10000,
+            discount: 0.88,
+            badge: '8.8折',
+            description: '累计充值满 10,000 元，享受全单 8.8 折黑金专属礼遇',
+            sortOrder: 3,
+            isEnabled: true,
+            createdAt: '2026-10-30',
+          },
+          {
+            id: 'disc_50000',
+            name: '极上名流定制档',
+            minRechargeAmount: 50000,
+            discount: 0.80,
+            badge: '8.0折',
+            description: '累计充值满 50,000 元，享受全单 8.0 折顶级私人出行礼遇',
+            sortOrder: 4,
+            isEnabled: true,
+            createdAt: '2026-10-30',
+          },
+        ]
+      }
+      fs.writeFileSync(this.discountTiersFile, JSON.stringify(this.discountTiers, null, 2), 'utf-8')
+    } catch (e) {
+      console.error('[WalletService] 持久化折扣档位失败:', e)
+    }
+  }
+
+  getDiscountTiers(includeDisabled = false): DiscountTier[] {
+    let list = this.discountTiers || []
+    if (!includeDisabled) {
+      list = list.filter((t) => t.isEnabled !== false)
+    }
+    return list.sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0))
+  }
+
+  getAdminDiscountTiers(): DiscountTier[] {
+    return (this.discountTiers || []).sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0))
+  }
+
+  createDiscountTier(dto: Partial<DiscountTier>): DiscountTier {
+    const id = dto.id || `disc_${Date.now().toString(36)}`
+    const newTier: DiscountTier = {
+      id,
+      name: dto.name || '尊享折扣档',
+      minRechargeAmount: Number(dto.minRechargeAmount || 0),
+      discount: Number(dto.discount || 1.0),
+      badge: dto.badge || (dto.discount ? `${(Number(dto.discount) * 10).toFixed(1)}折` : ''),
+      description: dto.description || '',
+      sortOrder: Number(dto.sortOrder || (this.discountTiers.length + 1)),
+      isEnabled: dto.isEnabled !== false,
+      createdAt: new Date().toISOString().split('T')[0],
+    }
+    this.discountTiers.push(newTier)
+    this.saveDiscountTiers()
+    return newTier
+  }
+
+  updateDiscountTier(id: string, dto: Partial<DiscountTier>): DiscountTier {
+    const idx = this.discountTiers.findIndex((t) => t.id === id)
+    if (idx === -1) {
+      throw new NotFoundException(`未找到折扣档位 (ID: ${id})`)
+    }
+    const current = this.discountTiers[idx]
+    const updated: DiscountTier = {
+      ...current,
+      ...dto,
+      minRechargeAmount: dto.minRechargeAmount !== undefined ? Number(dto.minRechargeAmount) : current.minRechargeAmount,
+      discount: dto.discount !== undefined ? Number(dto.discount) : current.discount,
+      badge: dto.badge !== undefined ? dto.badge : current.badge,
+    }
+    this.discountTiers[idx] = updated
+    this.saveDiscountTiers()
+    return updated
+  }
+
+  deleteDiscountTier(id: string) {
+    const idx = this.discountTiers.findIndex((t) => t.id === id)
+    if (idx === -1) {
+      throw new NotFoundException(`未找到折扣档位 (ID: ${id})`)
+    }
+    this.discountTiers.splice(idx, 1)
+    this.saveDiscountTiers()
+    return { success: true, message: '折扣档位删除成功' }
+  }
+
+  toggleDiscountTier(id: string): DiscountTier {
+    const tier = this.discountTiers.find((t) => t.id === id)
+    if (!tier) {
+      throw new NotFoundException(`未找到折扣档位 (ID: ${id})`)
+    }
+    tier.isEnabled = !tier.isEnabled
+    this.saveDiscountTiers()
+    return tier
+  }
+
+  enrichWalletDiscount(wallet: WalletItem): WalletItem {
+    if (!wallet) return wallet
+
+    if (!wallet.totalRecharged || wallet.totalRecharged <= 0) {
+      const rechargeTotal = this.transactions
+        .filter((t) => t.userId === wallet.userId && t.type === 'recharge' && t.status === 'success')
+        .reduce((sum, t) => sum + (t.amount || 0), 0)
+      if (rechargeTotal > 0) {
+        wallet.totalRecharged = rechargeTotal
+      }
+    }
+
+    const total = Number(wallet.totalRecharged || 0)
+    const enabledTiers = (this.discountTiers || [])
+      .filter((t) => t.isEnabled !== false)
+      .sort((a, b) => b.minRechargeAmount - a.minRechargeAmount)
+
+    const matchedTier = enabledTiers.find((t) => total >= t.minRechargeAmount)
+
+    if (matchedTier) {
+      wallet.discountRate = matchedTier.discount
+      wallet.discountText = matchedTier.badge || `${(matchedTier.discount * 10).toFixed(1)}折`
+      wallet.hasDiscount = true
+      wallet.currentDiscountTier = matchedTier
+    } else {
+      wallet.discountRate = 1.0
+      wallet.discountText = ''
+      wallet.hasDiscount = false
+      wallet.currentDiscountTier = null
+    }
+
+    const ascendingTiers = [...enabledTiers].sort((a, b) => a.minRechargeAmount - b.minRechargeAmount)
+    const nextTier = ascendingTiers.find((t) => t.minRechargeAmount > total)
+    if (nextTier) {
+      wallet.nextDiscountTier = {
+        ...nextTier,
+        needMore: Math.max(0, nextTier.minRechargeAmount - total),
+      }
+    } else {
+      wallet.nextDiscountTier = null
+    }
+
+    return wallet
+  }
 }

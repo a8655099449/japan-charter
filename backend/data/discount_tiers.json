@@ -1,0 +1,46 @@
+[
+  {
+    "id": "disc_1000",
+    "name": "尊享白银卡档",
+    "minRechargeAmount": 1000,
+    "discount": 0.95,
+    "badge": "9.5折",
+    "description": "累计充值满 1,000 元，享受全单 9.5 折专享礼遇",
+    "sortOrder": 1,
+    "isEnabled": true,
+    "createdAt": "2026-10-30"
+  },
+  {
+    "id": "disc_5000",
+    "name": "尊享黄金卡档",
+    "minRechargeAmount": 5000,
+    "discount": 0.92,
+    "badge": "9.2折",
+    "description": "累计充值满 5,000 元，享受全单 9.2 折专享礼遇",
+    "sortOrder": 2,
+    "isEnabled": true,
+    "createdAt": "2026-10-30"
+  },
+  {
+    "id": "disc_10000",
+    "name": "尊享黑金卡档",
+    "minRechargeAmount": 10000,
+    "discount": 0.88,
+    "badge": "8.8折",
+    "description": "累计充值满 10,000 元，享受全单 8.8 折黑金专属礼遇",
+    "sortOrder": 3,
+    "isEnabled": true,
+    "createdAt": "2026-10-30"
+  },
+  {
+    "id": "disc_50000",
+    "name": "极上名流定制档",
+    "minRechargeAmount": 50000,
+    "discount": 0.8,
+    "badge": "8.0折",
+    "description": "累计充值满 50,000 元，享受全单 8.0 折顶级私人出行礼遇",
+    "sortOrder": 4,
+    "isEnabled": true,
+    "createdAt": "2026-10-30"
+  }
+]

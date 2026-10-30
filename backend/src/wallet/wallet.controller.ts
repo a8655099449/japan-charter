@@ -56,6 +56,42 @@ export class WalletController {
     return this.walletService.toggleTier(id)
   }
 
+  @Get('discount-tiers')
+  @ApiOperation({ summary: '获取已启用的充值折扣档位列表' })
+  getDiscountTiers() {
+    return this.walletService.getDiscountTiers()
+  }
+
+  @Get('admin/discount-tiers')
+  @ApiOperation({ summary: '管理端获取全量折扣档位' })
+  getAdminDiscountTiers() {
+    return this.walletService.getAdminDiscountTiers()
+  }
+
+  @Post('admin/discount-tiers')
+  @ApiOperation({ summary: '管理端创建折扣档位' })
+  createDiscountTier(@Body() body: any) {
+    return this.walletService.createDiscountTier(body)
+  }
+
+  @Put('admin/discount-tiers/:id')
+  @ApiOperation({ summary: '管理端更新折扣档位' })
+  updateDiscountTier(@Param('id') id: string, @Body() body: any) {
+    return this.walletService.updateDiscountTier(id, body)
+  }
+
+  @Delete('admin/discount-tiers/:id')
+  @ApiOperation({ summary: '管理端删除折扣档位' })
+  deleteDiscountTier(@Param('id') id: string) {
+    return this.walletService.deleteDiscountTier(id)
+  }
+
+  @Patch('admin/discount-tiers/:id/toggle')
+  @ApiOperation({ summary: '管理端切换折扣档位启用状态' })
+  toggleDiscountTier(@Param('id') id: string) {
+    return this.walletService.toggleDiscountTier(id)
+  }
+
   @Get()
   @ApiOperation({ summary: '获取用户当前钱包信息与可用余额' })
   @ApiQuery({ name: 'userId', required: false, description: '目标用户ID，缺省则为当前用户' })

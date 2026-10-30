@@ -44,6 +44,7 @@ import {
   UserCheck,
   Compass,
   Coins,
+  Percent,
   Plus,
   Trash2,
   Edit,
@@ -113,6 +114,130 @@ export function MarketingManagement() {
 
     // 储值档位管理状态
   const [tiers, setTiers] = useState<any[]>([])
+  
+  // 5. 充值折扣阶梯状态
+  const [discountTiers, setDiscountTiers] = useState<any[]>([])
+  const [isDiscountModalOpen, setIsDiscountModalOpen] = useState(false)
+  const [editingDiscountTier, setEditingDiscountTier] = useState<any>(null)
+  const [discountForm, setDiscountForm] = useState<any>({
+    name: '',
+    minRechargeAmount: 1000,
+    discount: 0.95,
+    badge: '9.5折',
+    description: '',
+    sortOrder: 1,
+    isEnabled: true,
+  })
+
+  const loadDiscountTiers = async () => {
+    try {
+      const res = await walletApi.getAdminDiscountTiers()
+      if (Array.isArray(res)) {
+        setDiscountTiers(res)
+      }
+    } catch (err) {
+      console.error('加载充值折扣档位失败:', err)
+    }
+  }
+
+  const handleAddDiscountTier = () => {
+    setEditingDiscountTier(null)
+    setDiscountForm({
+      name: '',
+      minRechargeAmount: 1000,
+      discount: 0.95,
+      badge: '9.5折',
+      description: '',
+      sortOrder: (discountTiers.length || 0) + 1,
+      isEnabled: true,
+    })
+    setIsDiscountModalOpen(true)
+  }
+
+  const handleEditDiscountTier = (tier: any) => {
+    setEditingDiscountTier(tier)
+    setDiscountForm({
+      name: tier.name || '',
+      minRechargeAmount: tier.minRechargeAmount || 0,
+      discount: tier.discount || 1.0,
+      badge: tier.badge || '',
+      description: tier.description || '',
+      sortOrder: tier.sortOrder || 1,
+      isEnabled: tier.isEnabled !== false,
+    })
+    setIsDiscountModalOpen(true)
+  }
+
+  const handleSaveDiscountTier = async () => {
+    if (!discountForm.name.trim()) {
+      setMessage({ type: 'error', text: '请输入折扣档位名称' })
+      return
+    }
+    const minAmount = parseFloat(discountForm.minRechargeAmount)
+    if (isNaN(minAmount) || minAmount < 0) {
+      setMessage({ type: 'error', text: '请输入有效的充值达标门槛金额' })
+      return
+    }
+    const disc = parseFloat(discountForm.discount)
+    if (isNaN(disc) || disc <= 0 || disc > 1) {
+      setMessage({ type: 'error', text: '折扣率必须在 0.01 到 1.0 之间（如 0.88 为 8.8折）' })
+      return
+    }
+
+    try {
+      setLoading(true)
+      const payload = {
+        name: discountForm.name.trim(),
+        minRechargeAmount: minAmount,
+        discount: disc,
+        badge: discountForm.badge.trim() || `${(disc * 10).toFixed(1)}折`,
+        description: discountForm.description.trim(),
+        sortOrder: parseInt(discountForm.sortOrder) || 1,
+        isEnabled: discountForm.isEnabled,
+      }
+
+      if (editingDiscountTier) {
+        await walletApi.updateDiscountTier(editingDiscountTier.id, payload)
+        setMessage({ type: 'success', text: '折扣档位更新成功！' })
+      } else {
+        await walletApi.createDiscountTier(payload)
+        setMessage({ type: 'success', text: '折扣档位创建成功！' })
+      }
+
+      setIsDiscountModalOpen(false)
+      loadDiscountTiers()
+    } catch (err: any) {
+      console.error('保存折扣档位失败:', err)
+      setMessage({ type: 'error', text: err?.message || '保存折扣档位失败' })
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const handleDeleteDiscountTier = async (id: string, name: string) => {
+    if (!window.confirm(`确认删除「${name}」折扣档位吗？删除后用户充值将不再匹配此档位。`)) return
+    try {
+      setLoading(true)
+      await walletApi.deleteDiscountTier(id)
+      setMessage({ type: 'success', text: '折扣档位已删除！' })
+      loadDiscountTiers()
+    } catch (err: any) {
+      console.error('删除折扣档位失败:', err)
+      setMessage({ type: 'error', text: err?.message || '删除折扣档位失败' })
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const handleToggleDiscountTier = async (id: string) => {
+    try {
+      await walletApi.toggleDiscountTier(id)
+      loadDiscountTiers()
+    } catch (err: any) {
+      console.error('切换折扣档位状态失败:', err)
+    }
+  }
+
   const [isTierModalOpen, setIsTierModalOpen] = useState(false)
   const [editingTier, setEditingTier] = useState<any | null>(null)
   const [tierForm, setTierForm] = useState({
@@ -428,7 +553,7 @@ export function MarketingManagement() {
 
         <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-            <TabsList className="grid w-full grid-cols-5 lg:w-[750px]">
+            <TabsList className="grid w-full grid-cols-6 lg:w-[920px]">
               <TabsTrigger value="brand" className="flex items-center gap-2">
                 <ShieldCheck className="h-4 w-4" />
                 品牌与管家
@@ -448,6 +573,10 @@ export function MarketingManagement() {
               <TabsTrigger value="tiers" className="flex items-center gap-2">
                 <Coins className="h-4 w-4" />
                 会员储值档位
+              </TabsTrigger>
+              <TabsTrigger value="discounts" className="flex items-center gap-2">
+                <Percent className="h-4 w-4" />
+                充值折扣管理
               </TabsTrigger>
             </TabsList>
 
@@ -915,6 +1044,122 @@ export function MarketingManagement() {
             </Card>
           </TabsContent>
 
+        
+          {/* ================= Tab 6: 充值阶梯折扣管理 ================= */}
+          <TabsContent value="discounts" className="space-y-4">
+            <Card className="bg-slate-50/70 border border-slate-200/80">
+              <CardContent className="p-4 flex items-start gap-3">
+                <div className="h-8 w-8 rounded-full bg-primary/10 text-primary flex items-center justify-center shrink-0 mt-0.5 font-bold text-sm">
+                  %
+                </div>
+                <div className="space-y-1">
+                  <h4 className="text-sm font-semibold text-foreground">会员充值阶梯动态折扣规则说明</h4>
+                  <p className="text-xs text-muted-foreground leading-relaxed">
+                    会员全单专享折扣由用户历史真实充值总额动态计算；当用户登录或预约包车路线时，系统自动匹配其达标的最高档位折扣（例如累计充值满 10,000 元自动享受 8.8 折全单立减）。未达到任何门槛的用户按标准原价结算。
+                  </p>
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader className="flex flex-row items-center justify-between pb-3">
+                <div>
+                  <CardTitle className="text-base font-semibold">充值折扣阶梯列表</CardTitle>
+                  <CardDescription className="text-xs">
+                    设置会员历史累计充值门槛与对应的全单折扣比率
+                  </CardDescription>
+                </div>
+                <Button onClick={handleAddDiscountTier} size="sm" className="flex items-center gap-1.5">
+                  <Plus className="h-4 w-4" />
+                  添加折扣档位
+                </Button>
+              </CardHeader>
+              <CardContent>
+                <div className="rounded-md border">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead className="w-16">排序</TableHead>
+                        <TableHead>档位名称</TableHead>
+                        <TableHead>充值达标门槛 (元)</TableHead>
+                        <TableHead>会员专享折扣</TableHead>
+                        <TableHead>徽标标签</TableHead>
+                        <TableHead>权益与规则说明</TableHead>
+                        <TableHead className="w-24 text-center">状态</TableHead>
+                        <TableHead className="w-28 text-right">操作</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {discountTiers.length === 0 ? (
+                        <TableRow>
+                          <TableCell colSpan={8} className="text-center py-8 text-muted-foreground text-xs">
+                            暂未配置任何充值折扣档位，点击右上角「添加折扣档位」开始配置
+                          </TableCell>
+                        </TableRow>
+                      ) : (
+                        discountTiers.map((tier) => (
+                          <TableRow key={tier.id}>
+                            <TableCell className="font-mono text-xs">{tier.sortOrder || 1}</TableCell>
+                            <TableCell className="font-semibold text-sm">{tier.name}</TableCell>
+                            <TableCell className="font-mono text-sm font-bold text-foreground">
+                              ¥{Number(tier.minRechargeAmount || 0).toLocaleString()}
+                            </TableCell>
+                            <TableCell>
+                              <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-primary/10 text-primary font-bold text-xs">
+                                {(Number(tier.discount) * 10).toFixed(1)} 折
+                                <span className="text-[10px] text-muted-foreground font-normal">
+                                  ({Number(tier.discount)})
+                                </span>
+                              </div>
+                            </TableCell>
+                            <TableCell>
+                              {tier.badge ? (
+                                <Badge variant="secondary" className="text-xs">
+                                  {tier.badge}
+                                </Badge>
+                              ) : (
+                                <span className="text-muted-foreground text-xs">-</span>
+                              )}
+                            </TableCell>
+                            <TableCell className="text-xs text-muted-foreground max-w-xs truncate">
+                              {tier.description || '累计充值达标享受专享折扣立减'}
+                            </TableCell>
+                            <TableCell className="text-center">
+                              <Switch
+                                checked={tier.isEnabled !== false}
+                                onCheckedChange={() => handleToggleDiscountTier(tier.id)}
+                              />
+                            </TableCell>
+                            <TableCell className="text-right">
+                              <div className="flex items-center justify-end gap-1">
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  onClick={() => handleEditDiscountTier(tier)}
+                                  className="h-7 w-7"
+                                >
+                                  <Edit className="h-3.5 w-3.5" />
+                                </Button>
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  onClick={() => handleDeleteDiscountTier(tier.id, tier.name)}
+                                  className="h-7 w-7 text-destructive hover:text-destructive"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </Button>
+                              </div>
+                            </TableCell>
+                          </TableRow>
+                        ))
+                      )}
+                    </TableBody>
+                  </Table>
+                </div>
+              </CardContent>
+            </Card>
+          </TabsContent>
+
         </Tabs>
 
         {/* 目的地分类弹窗 */}
@@ -1198,6 +1443,106 @@ export function MarketingManagement() {
             </DialogFooter>
           </DialogContent>
         </Dialog>
+      
+        {/* 编辑/新增折扣档位弹窗 */}
+        <Dialog open={isDiscountModalOpen} onOpenChange={setIsDiscountModalOpen}>
+          <DialogContent className="max-w-md">
+            <DialogHeader>
+              <DialogTitle>{editingDiscountTier ? '编辑充值折扣档位' : '添加充值折扣档位'}</DialogTitle>
+              <DialogDescription>
+                配置会员历史累计充值门槛及达到后动态享受的全单专享折扣。
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-4 py-2">
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-muted-foreground">档位名称</label>
+                <Input
+                  value={discountForm.name}
+                  onChange={(e) => setDiscountForm({ ...discountForm, name: e.target.value })}
+                  placeholder="例如：尊享黑金卡档、尊享白银卡档"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-muted-foreground">充值达标门槛 (元 CNY)</label>
+                  <Input
+                    type="number"
+                    value={discountForm.minRechargeAmount}
+                    onChange={(e) => setDiscountForm({ ...discountForm, minRechargeAmount: e.target.value })}
+                    placeholder="例如：10000"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-muted-foreground">
+                    折扣率 (0.01 ~ 1.0)
+                  </label>
+                  <Input
+                    type="number"
+                    step="0.01"
+                    value={discountForm.discount}
+                    onChange={(e) => {
+                      const d = parseFloat(e.target.value)
+                      setDiscountForm({
+                        ...discountForm,
+                        discount: e.target.value,
+                        badge: !isNaN(d) ? `${(d * 10).toFixed(1)}折` : discountForm.badge,
+                      })
+                    }}
+                    placeholder="例如：0.88 (表示 8.8 折)"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-muted-foreground">徽标标签</label>
+                  <Input
+                    value={discountForm.badge}
+                    onChange={(e) => setDiscountForm({ ...discountForm, badge: e.target.value })}
+                    placeholder="例如：8.8折、9.5折"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-muted-foreground">排序权重</label>
+                  <Input
+                    type="number"
+                    value={discountForm.sortOrder}
+                    onChange={(e) => setDiscountForm({ ...discountForm, sortOrder: parseInt(e.target.value) || 1 })}
+                    placeholder="1"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-muted-foreground">档位权益描述</label>
+                <Input
+                  value={discountForm.description}
+                  onChange={(e) => setDiscountForm({ ...discountForm, description: e.target.value })}
+                  placeholder="例如：累计充值满 10,000 元，享受全单 8.8 折黑金专属礼遇"
+                />
+              </div>
+
+              <div className="flex items-center gap-2 pt-2 border-t">
+                <Switch
+                  checked={discountForm.isEnabled}
+                  onCheckedChange={(val) => setDiscountForm({ ...discountForm, isEnabled: val })}
+                  id="discount-form-enabled"
+                />
+                <label htmlFor="discount-form-enabled" className="text-xs font-semibold cursor-pointer">
+                  立即启用该折扣梯度
+                </label>
+              </div>
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setIsDiscountModalOpen(false)}>
+                取消
+              </Button>
+              <Button onClick={handleSaveDiscountTier}>保存配置</Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
       </Main>
     </>
   )
