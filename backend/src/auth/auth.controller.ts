@@ -419,8 +419,8 @@ export class AuthController {
 
   @Post('wechat-bind-phone')
   @ApiOperation({ summary: '微信小程序授权手机号转正' })
-  bindWechatPhone(@Body() body: { userId: string; phone: string }) {
-    const member = this.walletService.bindWechatPhone(body.userId, body.phone)
+  async bindWechatPhone(@Body() body: { userId: string; phone?: string; code?: string }) {
+    const member = await this.walletService.bindWechatPhone(body.userId, body.phone, body.code)
     return {
       success: true,
       message: '已成功绑定手机号并升级为正式会员',

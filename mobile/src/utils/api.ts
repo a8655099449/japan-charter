@@ -146,7 +146,7 @@ export const authApi = {
       data: { code },
     }),
 
-  wechatBindPhone: (data: { userId: string; phone: string }) =>
+  wechatBindPhone: (data: { userId: string; phone?: string; code?: string }) =>
     request<{ success: boolean; message: string; user: any; member: any }>({
       url: '/auth/wechat-bind-phone',
       method: 'POST',

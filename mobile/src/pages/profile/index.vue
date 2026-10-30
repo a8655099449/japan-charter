@@ -680,6 +680,111 @@ const showLicenseInfo = () => {
   })
 }
 
+// 微信小程序手机号快速验证转正
+const onGetPhoneNumber = async (e: any) => {
+  console.log('[onGetPhoneNumber] 手机号授权回调:', e)
+  const detail = e?.detail || {}
+
+  // 1. 用户取消或拒绝授权
+  if (detail.errMsg && (detail.errMsg.includes('deny') || detail.errMsg.includes('cancel') || detail.errMsg.includes('fail'))) {
+    uni.showToast({
+      title: '您已取消手机号授权',
+      icon: 'none',
+    })
+    return
+  }
+
+  const wxPhoneCode = detail.code || ''
+  const targetUserId = currentUser.value?.userId || currentUser.value?.id || wallet.value?.userId
+
+  if (!targetUserId) {
+    uni.showToast({
+      title: '当前未处于有效登录态',
+      icon: 'none',
+    })
+    return
+  }
+
+  uni.showLoading({ title: '正在绑定转正...', mask: true })
+  try {
+    const res = await authApi.wechatBindPhone({
+      userId: targetUserId,
+      code: wxPhoneCode,
+      phone: detail.phoneNumber || '',
+    })
+
+    uni.hideLoading()
+    if (res?.success) {
+      uni.showToast({
+        title: '已升级为正式会员',
+        icon: 'success',
+      })
+      if (res.user) {
+        currentUser.value = { ...currentUser.value, ...res.user, isGuest: false }
+        authApi.setSession(authApi.getToken() || '', currentUser.value)
+      }
+      if (res.member) {
+        wallet.value = { ...wallet.value, ...res.member, isGuest: false }
+      } else {
+        wallet.value.isGuest = false
+        wallet.value.tierName = '正式会员'
+      }
+      // 重新拉取最新钱包与资产
+      await checkAndLoadSession()
+    } else {
+      uni.showToast({
+        title: res?.message || '授权绑定失败',
+        icon: 'none',
+      })
+    }
+  } catch (err: any) {
+    uni.hideLoading()
+    console.error('手机号绑定失败:', err)
+    uni.showToast({
+      title: err?.message || '绑定转正失败，请重试',
+      icon: 'none',
+    })
+  }
+}
+
+// 模拟非小程序环境快速转正 (H5 / 浏览器)
+const onSimulateUpgrade = async () => {
+  const targetUserId = currentUser.value?.userId || currentUser.value?.id || wallet.value?.userId
+  if (!targetUserId) return
+
+  uni.showModal({
+    title: '绑定手机号转正',
+    editable: true,
+    placeholderText: '请输入您的11位手机号',
+    confirmText: '确认绑定',
+    success: async (res) => {
+      if (res.confirm) {
+        const phone = (res.content || '').trim()
+        if (!/^1[3-9]\d{9}$/.test(phone)) {
+          uni.showToast({ title: '请输入正确的11位手机号', icon: 'none' })
+          return
+        }
+        uni.showLoading({ title: '绑定中...' })
+        try {
+          const resp = await authApi.wechatBindPhone({ userId: targetUserId, phone })
+          uni.hideLoading()
+          if (resp?.success) {
+            uni.showToast({ title: '升级正式会员成功', icon: 'success' })
+            if (resp.user) {
+              currentUser.value = { ...currentUser.value, ...resp.user, isGuest: false }
+              authApi.setSession(authApi.getToken() || '', currentUser.value)
+            }
+            await checkAndLoadSession()
+          }
+        } catch (e: any) {
+          uni.hideLoading()
+          uni.showToast({ title: e?.message || '绑定失败', icon: 'none' })
+        }
+      }
+    },
+  })
+}
+
 // 检查并加载当前会员信息
 const checkAndLoadSession = async () => {
   const token = authApi.getToken()

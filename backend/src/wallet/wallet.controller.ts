@@ -142,8 +142,8 @@ export class WalletController {
 
   @Post('wechat-bind-phone')
   @ApiOperation({ summary: '微信小程序授权手机号转正' })
-  bindWechatPhone(@Body() body: { userId: string; phone: string }) {
-    return this.walletService.bindWechatPhone(body.userId, body.phone)
+  async bindWechatPhone(@Body() body: { userId: string; phone?: string; code?: string }) {
+    return this.walletService.bindWechatPhone(body.userId, body.phone, body.code)
   }
 
   @Patch('member/:userId/status')
