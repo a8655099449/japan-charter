@@ -20,10 +20,40 @@ import { CreateRechargeDto, MockPayDto, DeductWalletDto, RefundOrderDto } from '
 export class WalletController {
   constructor(private readonly walletService: WalletService) {}
 
-  @Get('tiers')
-  @ApiOperation({ summary: '获取会员储值充值礼遇档位列表' })
+    @Get('tiers')
+  @ApiOperation({ summary: '获取会员储值充值档位列表' })
   getTiers() {
     return this.walletService.getTiers()
+  }
+
+  @Get('admin/tiers')
+  @ApiOperation({ summary: '管理端获取全量储值档位' })
+  getAdminTiers() {
+    return this.walletService.getAdminTiers()
+  }
+
+  @Post('admin/tiers')
+  @ApiOperation({ summary: '管理端创建储值档位' })
+  createTier(@Body() body: any) {
+    return this.walletService.createTier(body)
+  }
+
+  @Put('admin/tiers/:id')
+  @ApiOperation({ summary: '管理端更新储值档位' })
+  updateTier(@Param('id') id: string, @Body() body: any) {
+    return this.walletService.updateTier(id, body)
+  }
+
+  @Delete('admin/tiers/:id')
+  @ApiOperation({ summary: '管理端删除储值档位' })
+  deleteTier(@Param('id') id: string) {
+    return this.walletService.deleteTier(id)
+  }
+
+  @Patch('admin/tiers/:id/toggle')
+  @ApiOperation({ summary: '管理端切换储值档位启用状态' })
+  toggleTier(@Param('id') id: string) {
+    return this.walletService.toggleTier(id)
   }
 
   @Get()

@@ -3,7 +3,7 @@ import { Header } from '@/components/layout/header'
 import { Main } from '@/components/layout/main'
 import { ProfileDropdown } from '@/components/profile-dropdown'
 import { ThemeSwitch } from '@/components/theme-switch'
-import { marketingApi } from '@/lib/api-client'
+import { marketingApi, walletApi } from '@/lib/api-client'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
@@ -43,6 +43,7 @@ import {
   ShieldCheck,
   UserCheck,
   Compass,
+  Coins,
   Plus,
   Trash2,
   Edit,
@@ -110,17 +111,34 @@ export function MarketingManagement() {
     setTimeout(() => setMessage(null), 3000)
   }
 
+    // 储值档位管理状态
+  const [tiers, setTiers] = useState<any[]>([])
+  const [isTierModalOpen, setIsTierModalOpen] = useState(false)
+  const [editingTier, setEditingTier] = useState<any | null>(null)
+  const [tierForm, setTierForm] = useState({
+    name: '',
+    amount: 100,
+    bonus: 0,
+    tag: '',
+    description: '',
+    benefits: '',
+    sortOrder: 1,
+    isEnabled: true,
+  })
+
   const loadData = async () => {
     setLoading(true)
     try {
-      const [cfg, cats, drvs] = await Promise.all([
+      const [cfg, cats, drvs, trs] = await Promise.all([
         marketingApi.getConfig(),
         marketingApi.getCategories(),
         marketingApi.getDrivers(),
+        walletApi.getAdminTiers(),
       ])
       if (cfg) setConfig(cfg)
       if (cats) setCategories(cats)
       if (drvs) setDrivers(drvs)
+      if (trs) setTiers(trs)
     } catch (err: any) {
       notify('获取营销配置数据失败: ' + err.message, 'error')
     } finally {
@@ -292,6 +310,92 @@ export function MarketingManagement() {
     }
   }
 
+  // 档位管理操作
+  const handleOpenTierModal = (tier?: any) => {
+    if (tier) {
+      setEditingTier(tier)
+      setTierForm({
+        name: tier.name,
+        amount: tier.amount,
+        bonus: tier.bonus,
+        tag: tier.tag || '',
+        description: tier.description || '',
+        benefits: Array.isArray(tier.benefits) ? tier.benefits.join('\n') : tier.benefits || '',
+        sortOrder: tier.sortOrder || 1,
+        isEnabled: tier.isEnabled !== false,
+      })
+    } else {
+      setEditingTier(null)
+      setTierForm({
+        name: '',
+        amount: 500,
+        bonus: 50,
+        tag: '特惠',
+        description: '限时储值礼遇',
+        benefits: '全日包车专享 8.8 折特惠\n实充额度即刻到账可用',
+        sortOrder: tiers.length + 1,
+        isEnabled: true,
+      })
+    }
+    setIsTierModalOpen(true)
+  }
+
+  const handleSaveTier = async () => {
+    if (!tierForm.name) {
+      notify('请输入档位名称', 'error')
+      return
+    }
+    const amountNum = Number(tierForm.amount)
+    if (isNaN(amountNum) || amountNum < 0.1) {
+      notify('充值价格最低为 0.1 元', 'error')
+      return
+    }
+
+    const payload = {
+      ...tierForm,
+      amount: amountNum,
+      bonus: Number(tierForm.bonus) || 0,
+      sortOrder: Number(tierForm.sortOrder) || 1,
+      benefits: tierForm.benefits.split('\n').map((s: string) => s.trim()).filter(Boolean),
+    }
+
+    try {
+      if (editingTier) {
+        const updated = await walletApi.updateTier(editingTier.id, payload)
+        setTiers(tiers.map((t) => (t.id === editingTier.id ? updated : t)))
+        notify('储值档位更新成功！')
+      } else {
+        const created = await walletApi.createTier(payload)
+        setTiers([...tiers, created])
+        notify('新增储值档位成功！')
+      }
+      setIsTierModalOpen(false)
+    } catch (err: any) {
+      notify('保存档位失败: ' + err.message, 'error')
+    }
+  }
+
+  const handleDeleteTier = async (id: string) => {
+    if (!confirm('确定要删除该储值档位吗？')) return
+    try {
+      await walletApi.deleteTier(id)
+      setTiers(tiers.filter((t) => t.id !== id))
+      notify('储值档位已删除')
+    } catch (err: any) {
+      notify('删除失败: ' + err.message, 'error')
+    }
+  }
+
+  const handleToggleTier = async (id: string) => {
+    try {
+      const updated = await walletApi.toggleTier(id)
+      setTiers(tiers.map((t) => (t.id === id ? updated : t)))
+      notify(updated.isEnabled !== false ? '档位已启用' : '档位已停用')
+    } catch (err: any) {
+      notify('切换状态失败: ' + err.message, 'error')
+    }
+  }
+
   return (
     <>
       <Header fixed>
@@ -324,7 +428,7 @@ export function MarketingManagement() {
 
         <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-            <TabsList className="grid w-full grid-cols-4 lg:w-[600px]">
+            <TabsList className="grid w-full grid-cols-5 lg:w-[750px]">
               <TabsTrigger value="brand" className="flex items-center gap-2">
                 <ShieldCheck className="h-4 w-4" />
                 品牌与管家
@@ -340,6 +444,10 @@ export function MarketingManagement() {
               <TabsTrigger value="categories" className="flex items-center gap-2">
                 <Compass className="h-4 w-4" />
                 目的地分类
+              </TabsTrigger>
+              <TabsTrigger value="tiers" className="flex items-center gap-2">
+                <Coins className="h-4 w-4" />
+                会员储值档位
               </TabsTrigger>
             </TabsList>
 
@@ -702,6 +810,111 @@ export function MarketingManagement() {
               </CardContent>
             </Card>
           </TabsContent>
+          {/* ================= Tab 5: 会员储值尊享档位配置 ================= */}
+          <TabsContent value="tiers">
+            <Card>
+              <CardHeader className="flex flex-row items-center justify-between pb-4">
+                <div>
+                  <CardTitle className="text-base font-semibold">会员储值尊享档位管理</CardTitle>
+                  <CardDescription>
+                    管理小程序及移动端储值页面展示的价格档位、赠送礼遇金及专属权益列表。支持自定义设置与随时启用/停用。
+                  </CardDescription>
+                </div>
+                <Button size="sm" onClick={() => handleOpenTierModal()} className="flex items-center gap-1.5">
+                  <Plus className="h-4 w-4" />
+                  添加储值档位
+                </Button>
+              </CardHeader>
+              <CardContent>
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+                  {tiers.map((tier) => (
+                    <div
+                      key={tier.id}
+                      className={`relative flex flex-col justify-between rounded-xl border p-4 transition-all ${
+                        tier.isEnabled !== false
+                          ? 'bg-card border-border shadow-sm'
+                          : 'bg-muted/30 border-dashed border-muted text-muted-foreground opacity-60'
+                      }`}
+                    >
+                      {tier.tag && (
+                        <div className="absolute -top-2.5 right-3 rounded-full bg-primary px-2.5 py-0.5 text-[10px] font-semibold text-primary-foreground">
+                          {tier.tag}
+                        </div>
+                      )}
+
+                      <div className="space-y-3">
+                        <div className="flex items-baseline justify-between">
+                          <h4 className="font-bold text-base text-foreground">{tier.name}</h4>
+                          <span className="text-xs text-muted-foreground">排序: {tier.sortOrder || 1}</span>
+                        </div>
+
+                        <div className="flex items-baseline gap-1 text-primary">
+                          <span className="text-sm font-bold">¥</span>
+                          <span className="text-2xl font-extrabold">{Number(tier.amount).toLocaleString()}</span>
+                          {tier.bonus > 0 && (
+                            <span className="ml-2 rounded bg-amber-500/15 px-2 py-0.5 text-xs font-bold text-amber-700 dark:text-amber-400">
+                              赠送 ¥{Number(tier.bonus).toLocaleString()}
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="rounded-lg bg-muted/50 p-2.5 text-xs text-muted-foreground">
+                          <div className="flex justify-between font-semibold text-foreground pb-1 mb-1 border-b border-border/50">
+                            <span>到账总可用额度</span>
+                            <span className="text-primary font-bold">
+                              ¥{Number(Number(tier.amount) + Number(tier.bonus || 0)).toLocaleString()}
+                            </span>
+                          </div>
+                          {tier.benefits && tier.benefits.length > 0 && (
+                            <ul className="space-y-1 mt-1 text-[11px]">
+                              {tier.benefits.slice(0, 3).map((b: string, i: number) => (
+                                <li key={i} className="flex items-center gap-1.5 truncate">
+                                  <span className="text-primary">✔</span>
+                                  <span className="truncate">{b}</span>
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="mt-4 flex items-center justify-between border-t pt-3">
+                        <div className="flex items-center gap-2">
+                          <Switch
+                            checked={tier.isEnabled !== false}
+                            onCheckedChange={() => handleToggleTier(tier.id)}
+                            id={`tier-en-${tier.id}`}
+                          />
+                          <label htmlFor={`tier-en-${tier.id}`} className="text-xs cursor-pointer text-muted-foreground">
+                            {tier.isEnabled !== false ? '展示中' : '已隐藏'}
+                          </label>
+                        </div>
+                        <div className="flex gap-1">
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-8 w-8"
+                            onClick={() => handleOpenTierModal(tier)}
+                          >
+                            <Edit className="h-3.5 w-3.5" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-8 w-8 text-destructive"
+                            onClick={() => handleDeleteTier(tier.id)}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </Button>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </CardContent>
+            </Card>
+          </TabsContent>
+
         </Tabs>
 
         {/* 目的地分类弹窗 */}
@@ -890,6 +1103,98 @@ export function MarketingManagement() {
                 取消
               </Button>
               <Button onClick={handleSaveDriver}>保存司导</Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+        {/* ================= 储值档位 编辑/新增 弹窗 ================= */}
+        <Dialog open={isTierModalOpen} onOpenChange={setIsTierModalOpen}>
+          <DialogContent className="max-w-md">
+            <DialogHeader>
+              <DialogTitle>{editingTier ? '编辑储值尊享档位' : '新增储值尊享档位'}</DialogTitle>
+              <DialogDescription>
+                设置档位售价（最低 0.1 元）、赠金比例及专属会员权益。
+              </DialogDescription>
+            </DialogHeader>
+            <div className="grid gap-4 py-2">
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-muted-foreground">档位名称 *</label>
+                <Input
+                  value={tierForm.name}
+                  onChange={(e) => setTierForm({ ...tierForm, name: e.target.value })}
+                  placeholder="例如：5,000 元礼遇档"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-muted-foreground">充值实付价格 (元) *</label>
+                  <Input
+                    type="number"
+                    step="0.1"
+                    min="0.1"
+                    value={tierForm.amount}
+                    onChange={(e) => setTierForm({ ...tierForm, amount: parseFloat(e.target.value) || 0 })}
+                    placeholder="最低 0.1 元"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-muted-foreground">赠送礼遇金 (元)</label>
+                  <Input
+                    type="number"
+                    min="0"
+                    value={tierForm.bonus}
+                    onChange={(e) => setTierForm({ ...tierForm, bonus: parseFloat(e.target.value) || 0 })}
+                    placeholder="0"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-muted-foreground">营销角标 (选填)</label>
+                  <Input
+                    value={tierForm.tag}
+                    onChange={(e) => setTierForm({ ...tierForm, tag: e.target.value })}
+                    placeholder="例如：热荐 · 赠8%"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-muted-foreground">展示排序</label>
+                  <Input
+                    type="number"
+                    value={tierForm.sortOrder}
+                    onChange={(e) => setTierForm({ ...tierForm, sortOrder: parseInt(e.target.value) || 1 })}
+                    placeholder="1"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-muted-foreground">专享权益明细 (每行一条)</label>
+                <Textarea
+                  value={tierForm.benefits}
+                  onChange={(e) => setTierForm({ ...tierForm, benefits: e.target.value })}
+                  rows={4}
+                  placeholder="全日包车专享 8.8 折特惠&#10;免费专属客服一对一响应&#10;成田/羽田机场尊贵举牌接送"
+                />
+              </div>
+
+              <div className="flex items-center gap-2 pt-2 border-t">
+                <Switch
+                  checked={tierForm.isEnabled}
+                  onCheckedChange={(val) => setTierForm({ ...tierForm, isEnabled: val })}
+                  id="tier-form-enabled"
+                />
+                <label htmlFor="tier-form-enabled" className="text-xs font-semibold cursor-pointer">
+                  在小程序与移动端首页展示该档位
+                </label>
+              </div>
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setIsTierModalOpen(false)}>
+                取消
+              </Button>
+              <Button onClick={handleSaveTier}>保存档位</Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>

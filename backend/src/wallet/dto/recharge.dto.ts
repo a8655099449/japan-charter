@@ -4,7 +4,7 @@ import { ApiProperty } from '@nestjs/swagger'
 export class CreateRechargeDto {
   @ApiProperty({ description: '充值本金金额 (元/CNY)', example: 5000 })
   @IsNumber()
-  @Min(1)
+  @Min(0.1)
   amount: number
 
   @ApiProperty({ description: '赠送金金额 (元/CNY)', example: 300, required: false })

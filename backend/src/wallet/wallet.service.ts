@@ -33,6 +33,10 @@ export class WalletService {
     return path.join(this.dataDir, 'transactions.json')
   }
 
+  private get tiersFile() {
+    return path.join(this.dataDir, 'topup_tiers.json')
+  }
+
   private loadData() {
     try {
       if (fs.existsSync(this.walletsFile)) {
@@ -47,6 +51,15 @@ export class WalletService {
         this.transactions = JSON.parse(raw)
       } else {
         this.transactions = []
+      }
+      if (fs.existsSync(this.tiersFile)) {
+        const raw = fs.readFileSync(this.tiersFile, 'utf-8')
+        const loaded = JSON.parse(raw)
+        if (Array.isArray(loaded) && loaded.length > 0) {
+          this.tiers = loaded
+        }
+      } else {
+        this.saveTiers()
       }
     } catch (e) {
       console.warn('[WalletService] 加载持久化会员数据异常，初始化为空数据:', e)
@@ -167,8 +180,88 @@ export class WalletService {
     }
   > = new Map()
 
-  getTiers(): RechargeTier[] {
-    return this.tiers
+  private saveTiers() {
+    try {
+      if (!fs.existsSync(this.dataDir)) fs.mkdirSync(this.dataDir, { recursive: true })
+      fs.writeFileSync(this.tiersFile, JSON.stringify(this.tiers, null, 2), 'utf-8')
+    } catch (e) {
+      console.error('[WalletService] 持久化储值档位失败:', e)
+    }
+  }
+
+  // 获取启用的储值尊享档位
+  getTiers(includeDisabled = false): RechargeTier[] {
+    let list = this.tiers || []
+    if (!includeDisabled) {
+      list = list.filter((t) => t.isEnabled !== false)
+    }
+    return list.sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0))
+  }
+
+  // 管理端获取全量储值档位
+  getAdminTiers(): RechargeTier[] {
+    return (this.tiers || []).sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0))
+  }
+
+  // 管理端创建储值档位
+  createTier(dto: Partial<RechargeTier>): RechargeTier {
+    const id = dto.id || `tier_${Date.now().toString(36)}`
+    const newTier: RechargeTier = {
+      id,
+      name: dto.name || '定制储值档',
+      amount: Number(dto.amount) || 100,
+      bonus: Number(dto.bonus) || 0,
+      currency: 'CNY',
+      rmbEstimate: `${dto.amount || 100} 元`,
+      tag: dto.tag || '',
+      description: dto.description || '',
+      benefits: Array.isArray(dto.benefits) ? dto.benefits : [],
+      sortOrder: Number(dto.sortOrder) || (this.tiers.length + 1),
+      isEnabled: dto.isEnabled ?? true,
+      createdAt: new Date().toISOString().split('T')[0],
+    }
+    this.tiers.push(newTier)
+    this.saveTiers()
+    return newTier
+  }
+
+  // 管理端编辑储值档位
+  updateTier(id: string, dto: Partial<RechargeTier>): RechargeTier {
+    const idx = this.tiers.findIndex((t) => t.id === id)
+    if (idx === -1) {
+      throw new NotFoundException(`未找到对应档位 (ID: ${id})`)
+    }
+    this.tiers[idx] = {
+      ...this.tiers[idx],
+      ...dto,
+      amount: dto.amount !== undefined ? Number(dto.amount) : this.tiers[idx].amount,
+      bonus: dto.bonus !== undefined ? Number(dto.bonus) : this.tiers[idx].bonus,
+      sortOrder: dto.sortOrder !== undefined ? Number(dto.sortOrder) : this.tiers[idx].sortOrder,
+    }
+    this.saveTiers()
+    return this.tiers[idx]
+  }
+
+  // 管理端删除储值档位
+  deleteTier(id: string): { success: boolean } {
+    const idx = this.tiers.findIndex((t) => t.id === id)
+    if (idx === -1) {
+      throw new NotFoundException(`未找到对应档位 (ID: ${id})`)
+    }
+    this.tiers.splice(idx, 1)
+    this.saveTiers()
+    return { success: true }
+  }
+
+  // 切换档位启用状态
+  toggleTier(id: string): RechargeTier {
+    const tier = this.tiers.find((t) => t.id === id)
+    if (!tier) {
+      throw new NotFoundException(`未找到对应档位 (ID: ${id})`)
+    }
+    tier.isEnabled = tier.isEnabled === false ? true : false
+    this.saveTiers()
+    return tier
   }
 
   getWallet(userId: string): WalletItem {
@@ -236,8 +329,13 @@ export class WalletService {
       throw new BadRequestException('您当前为游客体验身份，根据实名安全要求，充值储值前请先绑定手机号升级为正式会员')
     }
 
-    let bonus = dto.bonus || 0
-    if (dto.tierId) {
+    const rechargeAmount = Number(dto.amount)
+    if (isNaN(rechargeAmount) || rechargeAmount < 0.1) {
+      throw new BadRequestException('充值金额最低为 0.1 元')
+    }
+
+    let bonus = Number(dto.bonus || 0)
+    if (dto.tierId && dto.tierId !== 'tier_custom') {
       const tier = this.tiers.find((t) => t.id === dto.tierId)
       if (tier) {
         bonus = tier.bonus

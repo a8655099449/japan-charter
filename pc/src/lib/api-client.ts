@@ -97,6 +97,11 @@ export const fieldsApi = {
 
 export const walletApi = {
   getTiers: (): Promise<any[]> => http.get('/wallet/tiers'),
+  getAdminTiers: (): Promise<any[]> => http.get('/wallet/admin/tiers'),
+  createTier: (data: any): Promise<any> => http.post('/wallet/admin/tiers', data),
+  updateTier: (id: string, data: any): Promise<any> => http.put(`/wallet/admin/tiers/${id}`, data),
+  deleteTier: (id: string): Promise<{ success: boolean }> => http.delete(`/wallet/admin/tiers/${id}`),
+  toggleTier: (id: string): Promise<any> => http.patch(`/wallet/admin/tiers/${id}/toggle`),
   getWallet: (userId?: string): Promise<any> => http.get('/wallet', { params: { userId } }),
   getAllWallets: (): Promise<any[]> => http.get('/wallet/all'),
   getTransactions: (userId?: string): Promise<any[]> =>

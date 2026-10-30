@@ -26,7 +26,9 @@
             <text class="section-tip">实时到账 · 赠额即刻可用</text>
           </view>
 
+          <!-- 档位网格 (含自定义金额卡片) -->
           <view class="tiers-grid">
+            <!-- 常规档位列表 (由后台配置动态加载) -->
             <view
               v-for="tier in tiers"
               :key="tier.id"
@@ -44,37 +46,90 @@
                 <text class="bonus-text">赠送 ¥{{ Number(tier.bonus).toLocaleString() }}</text>
               </view>
             </view>
+
+            <!-- 自定义金额卡片 (自由充，最低0.1元) -->
+            <view
+              class="tier-card tier-card-custom"
+              :class="{ selected: isCustomTier }"
+              @tap="selectCustomTier"
+            >
+              <view class="tier-tag-pill custom-tag">自由充</view>
+              <text class="tier-name">自定义金额</text>
+              <view class="tier-amount-row">
+                <text class="tier-amount-unit">¥</text>
+                <text class="tier-amount-val">{{ customAmountDisplay }}</text>
+              </view>
+              <view class="tier-bonus-badge custom-badge">
+                <text class="bonus-text">最低 ¥0.1</text>
+              </view>
+            </view>
+          </view>
+
+          <!-- 3. 自定义金额展开输入面板 (仅在选中自定义时显示) -->
+          <view class="custom-amount-panel" v-if="isCustomTier">
+            <view class="custom-panel-head">
+              <text class="custom-panel-title">输入储值金额</text>
+              <text class="custom-panel-sub">最低 0.1 元 · 支持小数</text>
+            </view>
+
+            <view class="custom-input-box">
+              <text class="custom-input-symbol">¥</text>
+              <input
+                class="custom-real-input"
+                type="digit"
+                placeholder="0.10"
+                placeholder-class="custom-placeholder"
+                v-model="customInputVal"
+                @input="handleCustomInput"
+              />
+              <view class="custom-clear-btn" v-if="customInputVal" @tap="clearCustomInput">
+                <text class="clear-icon">×</text>
+              </view>
+            </view>
+
+            <!-- 快捷预设金额标签 -->
+            <view class="quick-tags-row">
+              <view
+                v-for="preset in quickPresets"
+                :key="preset.val"
+                class="quick-pill"
+                :class="{ active: customInputVal === preset.val }"
+                @tap="setQuickAmount(preset.val)"
+              >
+                <text class="quick-pill-text">{{ preset.label }}</text>
+              </view>
+            </view>
           </view>
         </view>
 
-        <!-- 3. 所选档位礼遇明细 -->
-        <view class="section-card" v-if="activeTier">
+        <!-- 4. 所选档位礼遇明细 -->
+        <view class="section-card">
           <text class="section-card-title">档位专享权益礼遇</text>
           <view class="active-tier-summary">
             <view class="summary-line">
               <text class="line-k">实付充值本金</text>
-              <text class="line-v bold">¥{{ Number(activeTier.amount).toLocaleString() }} 元</text>
+              <text class="line-v bold">¥{{ formattedPayAmount }} 元</text>
             </view>
-            <view class="summary-line" v-if="activeTier.bonus > 0">
+            <view class="summary-line" v-if="!isCustomTier && currentBonus > 0">
               <text class="line-k">尊享赠送金额</text>
-              <text class="line-v bonus">+¥{{ Number(activeTier.bonus).toLocaleString() }} 元</text>
+              <text class="line-v bonus">+¥{{ Number(currentBonus).toLocaleString() }} 元</text>
             </view>
             <view class="summary-line total">
               <text class="line-k bold">实际到账总可用额度</text>
-              <text class="line-v total-val">¥{{ Number(activeTier.amount + (activeTier.bonus || 0)).toLocaleString() }} 元</text>
+              <text class="line-v total-val">¥{{ formattedTotalArrival }} 元</text>
             </view>
           </view>
 
           <!-- 礼遇清单 -->
           <view class="tier-benefits-list">
-            <view v-for="(b, bIdx) in (activeTier.benefits || [])" :key="bIdx" class="benefit-row">
+            <view v-for="(b, bIdx) in currentBenefits" :key="bIdx" class="benefit-row">
               <text class="benefit-check">✔</text>
               <text class="benefit-desc">{{ b }}</text>
             </view>
           </view>
         </view>
 
-        <!-- 4. 充值与资金安全保障 -->
+        <!-- 5. 充值与资金安全保障 -->
         <view class="safety-box">
           <text class="safety-title">创専私享 · 资金与服务保障</text>
           <text class="safety-desc">储值资金全程受日本资金决济法及正规对公账户严格保护，随用随扣，全额开具正规发票（可开具日本内阁增值税消费税发票或中国国内企业增值税普通发票）。</text>
@@ -82,18 +137,17 @@
       </view>
     </scroll-view>
 
-    <!-- 底部固定充值支付操作栏 -->
-    <view class="topup-bottom-bar" v-if="activeTier">
+    <!-- 6. 底部固定充值支付操作栏 (带安全区与弹性防穿透) -->
+    <view class="topup-bottom-bar">
       <view class="pay-amount-box">
         <text class="pay-amount-label">实付充值总额 (CNY)</text>
         <view class="pay-amount-row">
           <text class="pay-currency">¥</text>
-          <text class="pay-num">{{ Number(activeTier.amount).toLocaleString() }}</text>
+          <text class="pay-num">{{ formattedPayAmount }}</text>
         </view>
       </view>
 
       <view class="pay-action-buttons">
-        <!-- 正式/测试微信充值按钮 -->
         <view
           class="btn-topup-main"
           :class="{ loading: isProcessing }"
@@ -115,13 +169,83 @@ const tiers = ref<any[]>([])
 const selectedTierId = ref<string>('')
 const isProcessing = ref<boolean>(false)
 
+// 自定义充值金额相关
+const isCustomTier = computed(() => selectedTierId.value === 'tier_custom')
+const customInputVal = ref<string>('0.1')
+
+// 快捷金额预设
+const quickPresets = [
+  { label: '0.1 元 (测试体验)', val: '0.1' },
+  { label: '1 元', val: '1' },
+  { label: '10 元', val: '10' },
+  { label: '50 元', val: '50' },
+  { label: '100 元', val: '100' },
+  { label: '500 元', val: '500' },
+]
+
+const customAmountDisplay = computed(() => {
+  const num = parseFloat(customInputVal.value)
+  if (isNaN(num) || num <= 0) return '任意'
+  return num >= 1 ? Number(num).toLocaleString() : num.toString()
+})
+
 const getCurrentUserId = () => {
   const user = authApi.getUser()
   return user?.id || user?.username || 'USR-ROOT'
 }
 
-const activeTier = computed(() => {
-  return tiers.value.find((t) => t.id === selectedTierId.value) || tiers.value[0]
+// 当前选中的常规档位
+const activeStandardTier = computed(() => {
+  if (isCustomTier.value) return null
+  return tiers.value.find((t) => t.id === selectedTierId.value) || tiers.value[0] || null
+})
+
+// 当前实付金额数值
+const currentAmountNum = computed(() => {
+  if (isCustomTier.value) {
+    const n = parseFloat(customInputVal.value)
+    return isNaN(n) ? 0 : n
+  }
+  return activeStandardTier.value?.amount || 0
+})
+
+// 格式化的实付总额
+const formattedPayAmount = computed(() => {
+  const num = currentAmountNum.value
+  if (num < 1 && num > 0) return num.toString()
+  return Number(num).toLocaleString()
+})
+
+// 当前赠送金额数值
+const currentBonus = computed(() => {
+  if (isCustomTier.value) return 0
+  return activeStandardTier.value?.bonus || 0
+})
+
+// 实际到账总额
+const formattedTotalArrival = computed(() => {
+  const total = currentAmountNum.value + currentBonus.value
+  if (total < 1 && total > 0) return total.toString()
+  return Number(total).toLocaleString()
+})
+
+// 权益列表
+const currentBenefits = computed(() => {
+  if (isCustomTier.value) {
+    return [
+      '全程享受创専 1对1 专属出行管家中文保障',
+      '日本正规交省绿牌商业资质车队随心预约',
+      '全额开具正规发票（中日双向税务合规发票）',
+      '储值本金永久有效，支持按需随时预约',
+    ]
+  }
+  return (
+    activeStandardTier.value?.benefits || [
+      '1对1 专属管家 24 小时行程在线响应',
+      '全线日元实时汇率锁价与透明结算',
+      '日本交省正规绿牌商业营运车队保障',
+    ]
+  )
 })
 
 const loadData = async () => {
@@ -135,8 +259,8 @@ const loadData = async () => {
     if (Array.isArray(tRes)) {
       tiers.value = tRes
       if (!selectedTierId.value && tRes.length > 0) {
-        // 默认选择 100 万档或第一档
-        const defaultTier = tRes.find((t) => t.id === 'tier_100w') || tRes[0]
+        // 默认选择 100 元体验档或第一档
+        const defaultTier = tRes.find((t) => t.id === 'tier_100') || tRes[0]
         selectedTierId.value = defaultTier.id
       }
     }
@@ -153,11 +277,42 @@ const selectTier = (tier: any) => {
   selectedTierId.value = tier.id
 }
 
+const selectCustomTier = () => {
+  selectedTierId.value = 'tier_custom'
+  if (!customInputVal.value) {
+    customInputVal.value = '0.1'
+  }
+}
+
+const handleCustomInput = (e: any) => {
+  const val = e.detail?.value || ''
+  customInputVal.value = val
+}
+
+const clearCustomInput = () => {
+  customInputVal.value = ''
+}
+
+const setQuickAmount = (val: string) => {
+  customInputVal.value = val
+}
+
 // 发起充值
 const handleInitiateTopup = async () => {
-  if (isProcessing.value || !activeTier.value) return
+  if (isProcessing.value) return
 
-  // 游客拦截门禁：游客没有充值功能，必须先绑定手机号
+  // 1. 金额校验
+  const amountToPay = currentAmountNum.value
+  if (isNaN(amountToPay) || amountToPay < 0.1) {
+    uni.showToast({
+      title: '最低充值金额为 0.1 元',
+      icon: 'none',
+      duration: 2000,
+    })
+    return
+  }
+
+  // 2. 游客拦截门禁：游客没有充值功能，必须先绑定手机号
   const user = authApi.getUser()
   const isGuest = user?.isGuest || wallet.value?.isGuest || false
   if (isGuest) {
@@ -181,18 +336,23 @@ const handleInitiateTopup = async () => {
     const uid = user?.id || user?.userId || getCurrentUserId()
     const openid = user?.openid || wallet.value?.openid || ''
 
-    // 1. 创建充值单并获取微信支付参数
-    const rechargeRes = await walletApi.createRecharge({
-      tierId: activeTier.value.id,
-      amount: activeTier.value.amount,
-      paymentMethod: 'wechat_pay',
-      openid,
-      useRealPay: true,
-    }, uid)
+    const tierIdPayload = isCustomTier.value ? 'tier_custom' : activeStandardTier.value?.id || 'tier_custom'
+
+    // 3. 创建充值单并获取微信支付参数 (后端支持 tier_custom 及 0.1 元起充)
+    const rechargeRes = await walletApi.createRecharge(
+      {
+        tierId: tierIdPayload,
+        amount: amountToPay,
+        paymentMethod: 'wechat_pay',
+        openid,
+        useRealPay: true,
+      },
+      uid,
+    )
 
     const orderNo = rechargeRes.orderNo || `REC-${Date.now()}`
 
-    // 2. 如果返回了真实微信支付参数 (微信小程序端调起微信支付原生收银台)
+    // 4. 如果返回了真实微信支付参数 (微信小程序端调起微信支付原生收银台)
     if (rechargeRes.payParams && !rechargeRes.isMock) {
       // #ifdef MP-WEIXIN
       uni.requestPayment({
@@ -240,10 +400,11 @@ const handleInitiateTopup = async () => {
       // #endif
     }
 
-    // 3. 浏览器 H5 或测试收银台降级体验
+    // 5. 浏览器 H5 或测试收银台降级体验
+    const tierNameDisplay = isCustomTier.value ? '自定义充值' : activeStandardTier.value?.name || '会员充值'
     uni.showModal({
       title: '微信支付确认',
-      content: `充值档位：${activeTier.value.name}\n实付金额：¥${Number(activeTier.value.amount).toLocaleString()} 元\n到账总额：¥${Number(activeTier.value.amount + (activeTier.value.bonus || 0)).toLocaleString()} 元\n\n点击【确认支付】完成支付体验。`,
+      content: `充值档位：${tierNameDisplay}\n实付金额：¥${amountToPay} 元\n实际到账：¥${amountToPay + currentBonus.value} 元\n\n点击【确认支付】完成支付体验。`,
       confirmText: '确认支付',
       cancelText: '取消',
       success: async (modalRes) => {
@@ -258,10 +419,7 @@ const handleInitiateTopup = async () => {
             duration: 2000,
           })
 
-          // 重新刷新本地钱包余额
           await loadData()
-
-          // 全局广播钱包余额更新事件，预约页与会员中心即时刷新
           uni.$emit('wallet-updated')
 
           setTimeout(() => {
@@ -283,6 +441,7 @@ const handleInitiateTopup = async () => {
 .zen-topup-page {
   display: flex;
   flex-direction: column;
+  min-height: 100vh;
   height: 100vh;
   background: #F8F8F7;
   color: #111111;
@@ -292,14 +451,15 @@ const handleInitiateTopup = async () => {
 
 .topup-scroll {
   flex: 1;
-  height: 0;
+  height: 100%;
 }
 
 .topup-content {
-  padding: 16px 16px 90px;
+  padding: 16px 16px calc(115px + env(safe-area-inset-bottom)) 16px;
   display: flex;
   flex-direction: column;
   gap: 16px;
+  box-sizing: border-box;
 }
 
 /* 1. 当前余额卡片 */
@@ -349,12 +509,6 @@ const handleInitiateTopup = async () => {
   letter-spacing: 0.5px;
 }
 
-.balance-rmb-sub {
-  font-size: 11px;
-  color: #AAAAAA;
-  margin-left: 6px;
-}
-
 .balance-detail-pills {
   display: flex;
   flex-wrap: wrap;
@@ -386,6 +540,7 @@ const handleInitiateTopup = async () => {
   display: flex;
   flex-direction: column;
   gap: 14px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
 }
 
 .section-card-title-row {
@@ -426,12 +581,23 @@ const handleInitiateTopup = async () => {
   gap: 4px;
   cursor: pointer;
   transition: all 0.2s ease;
+  box-sizing: border-box;
 }
 
 .tier-card.selected {
   background: #FFFFFF;
   border-color: #111111;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+}
+
+.tier-card-custom {
+  border-style: dashed;
+}
+
+.tier-card-custom.selected {
+  border-style: solid;
+  border-color: #111111;
+  background: #FAFAFA;
 }
 
 .tier-tag-pill {
@@ -444,6 +610,10 @@ const handleInitiateTopup = async () => {
   font-weight: 600;
   padding: 1px 6px;
   border-radius: 10px;
+}
+
+.tier-tag-pill.custom-tag {
+  background: #333333;
 }
 
 .tier-name {
@@ -476,18 +646,116 @@ const handleInitiateTopup = async () => {
   border-radius: 3px;
 }
 
+.tier-bonus-badge.custom-badge {
+  background: #444444;
+}
+
 .bonus-text {
   font-size: 10px;
   font-weight: 700;
   color: #FFFFFF;
 }
 
-.tier-rmb-estimate {
-  font-size: 10px;
+/* 3. 自定义金额展开输入面板 */
+.custom-amount-panel {
+  background: #F8F8F7;
+  border: 1px solid #EBEBEA;
+  border-radius: 10px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 4px;
+}
+
+.custom-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.custom-panel-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: #111111;
+}
+
+.custom-panel-sub {
+  font-size: 11px;
   color: #888888;
 }
 
-/* 3. 档位礼遇明细 */
+.custom-input-box {
+  display: flex;
+  align-items: center;
+  background: #FFFFFF;
+  border: 1.5px solid #111111;
+  border-radius: 8px;
+  padding: 8px 12px;
+  gap: 8px;
+}
+
+.custom-input-symbol {
+  font-size: 18px;
+  font-weight: 800;
+  color: #111111;
+}
+
+.custom-real-input {
+  flex: 1;
+  font-size: 18px;
+  font-weight: 700;
+  color: #111111;
+  height: 28px;
+}
+
+.custom-placeholder {
+  color: #BBBBBB;
+  font-weight: 400;
+  font-size: 14px;
+}
+
+.custom-clear-btn {
+  padding: 4px 8px;
+  cursor: pointer;
+}
+
+.clear-icon {
+  font-size: 16px;
+  color: #888888;
+}
+
+.quick-tags-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.quick-pill {
+  background: #FFFFFF;
+  border: 1px solid #D8D8D6;
+  border-radius: 6px;
+  padding: 4px 10px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.quick-pill.active {
+  background: #111111;
+  border-color: #111111;
+}
+
+.quick-pill-text {
+  font-size: 11px;
+  color: #333333;
+}
+
+.quick-pill.active .quick-pill-text {
+  color: #FFFFFF;
+  font-weight: 600;
+}
+
+/* 4. 档位礼遇明细 */
 .active-tier-summary {
   background: #F8F8F7;
   border-radius: 8px;
@@ -557,7 +825,7 @@ const handleInitiateTopup = async () => {
   line-height: 1.4;
 }
 
-/* 4. 安全说明 */
+/* 5. 安全说明 */
 .safety-box {
   display: flex;
   flex-direction: column;
@@ -580,22 +848,24 @@ const handleInitiateTopup = async () => {
   line-height: 1.5;
 }
 
-/* 底部操作条 */
+/* 6. 底部固定操作条 (全面适配 iPhone 虚拟底条及各端) */
 .topup-bottom-bar {
   position: fixed;
   bottom: 0;
   left: 0;
   right: 0;
-  height: 56px;
   background: #FFFFFF;
   border-top: 1px solid #EBEBEA;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 16px;
-  padding-bottom: constant(safe-area-inset-bottom);
-  padding-bottom: env(safe-area-inset-bottom);
-  z-index: 99;
+  padding: 10px 16px;
+  padding-bottom: calc(12px + env(safe-area-inset-bottom));
+  padding-bottom: calc(12px + constant(safe-area-inset-bottom));
+  min-height: 64px;
+  box-sizing: border-box;
+  box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.06);
+  z-index: 100;
 }
 
 .pay-amount-box {
@@ -615,20 +885,15 @@ const handleInitiateTopup = async () => {
 }
 
 .pay-currency {
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 700;
-}
-
-.pay-num {
-  font-size: 19px;
-  font-weight: 800;
   color: #111111;
 }
 
-.pay-rmb-tag {
-  font-size: 10px;
-  color: #888888;
-  margin-left: 4px;
+.pay-num {
+  font-size: 20px;
+  font-weight: 800;
+  color: #111111;
 }
 
 .pay-action-buttons {
@@ -637,10 +902,18 @@ const handleInitiateTopup = async () => {
 }
 
 .btn-topup-main {
-  padding: 10px 22px;
+  padding: 10px 24px;
   background: #111111;
   border-radius: 6px;
   cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: opacity 0.2s ease;
+}
+
+.btn-topup-main:active {
+  opacity: 0.85;
 }
 
 .btn-topup-main.loading {
