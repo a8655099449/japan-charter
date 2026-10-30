@@ -1,10 +1,12 @@
+import { Type } from 'class-transformer'
 import { IsNumber, IsString, IsNotEmpty, IsOptional, Min } from 'class-validator'
 import { ApiProperty } from '@nestjs/swagger'
 
 export class CreateRechargeDto {
   @ApiProperty({ description: '充值本金金额 (元/CNY)', example: 5000 })
+  @Type(() => Number)
   @IsNumber()
-  @Min(0.1)
+  @Min(0.01)
   amount: number
 
   @ApiProperty({ description: '赠送金金额 (元/CNY)', example: 300, required: false })

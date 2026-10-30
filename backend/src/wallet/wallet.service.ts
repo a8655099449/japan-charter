@@ -346,7 +346,7 @@ export class WalletService {
     }
 
     const rechargeAmount = Number(dto.amount)
-    if (isNaN(rechargeAmount) || rechargeAmount < 0.1) {
+    if (isNaN(rechargeAmount) || rechargeAmount < 0.01) {
       throw new BadRequestException('充值金额最低为 0.1 元')
     }
 
@@ -409,6 +409,8 @@ export class WalletService {
         payParams = jsapiRes.payParams
         prepayId = jsapiRes.prepayId
         isRealPay = true
+        pendingTx.isRealPay = true
+        this.saveData()
       } catch (err: any) {
         console.warn(`[WalletService] 微信支付 APIv3 下单失败，转为本地收银台测试模式: ${err?.message || err}`)
       }
@@ -466,6 +468,7 @@ export class WalletService {
           tx.status = 'success'
           tx.balanceAfter = wallet.balance
           tx.completedAt = nowStr
+          tx.isRealPay = true
           tx.note = `微信官方支付到账 (流水号: ${decrypted.transaction_id || 'WX'})`
 
           this.pendingOrders.delete(orderNo)
@@ -519,6 +522,7 @@ export class WalletService {
       tx.status = 'success'
       tx.balanceAfter = wallet.balance
       tx.completedAt = nowStr
+      tx.isRealPay = true
       tx.note = `微信官方主动同步到账 (单号: ${wxOrder.transaction_id || 'WX'})`
 
       this.pendingOrders.delete(orderNo)
@@ -1226,8 +1230,25 @@ export class WalletService {
     const nowStr = new Date().toISOString().replace('T', ' ').substring(0, 19)
     let wxRefundRes: any = null
 
-    // 5. 若为微信真实支付，调用微信支付官方 APIv3 退款
-    if (tx.paymentMethod === 'wechat_pay' && tx.isRealPay) {
+    // 5. 若为微信真实支付，调用微信支付官方 APIv3 退款 (双重判定与主动探测)
+    let isRealWechat = false
+    if (tx.paymentMethod === 'wechat_pay') {
+      if (tx.isRealPay) {
+        isRealWechat = true
+      } else if (tx.note && (tx.note.includes('微信官方') || tx.note.includes('4500000'))) {
+        isRealWechat = true
+      } else {
+        try {
+          const wxCheck = await this.wechatPayService.queryOrder(tx.orderNo)
+          if (wxCheck && (wxCheck.trade_state === 'SUCCESS' || wxCheck.trade_state === 'REFUND')) {
+            isRealWechat = true
+            tx.isRealPay = true
+          }
+        } catch {}
+      }
+    }
+
+    if (isRealWechat) {
       try {
         wxRefundRes = await this.wechatPayService.createRefund({
           outTradeNo: tx.orderNo,
@@ -1282,7 +1303,8 @@ export class WalletService {
       refundStatus: 'refunded',
       refundAmount,
       outRefundNo,
-      isRealPay: tx.isRealPay,
+      isRealPay: isRealWechat,
+      wxRefundId: wxRefundRes?.refund_id,
     }
     this.transactions.unshift(refundTx)
     this.saveData()
