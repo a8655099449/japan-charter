@@ -82,14 +82,14 @@
 			{
 				"pagePath": "pages/index/index",
 				"text": "首页",
-				"iconPath": "static/icons/tab-home.png",
-				"selectedIconPath": "static/icons/tab-home-active.png"
+				"iconPath": "static/tab-home.png",
+				"selectedIconPath": "static/tab-home-active.png"
 			},
 			{
 				"pagePath": "pages/profile/index",
 				"text": "我的",
-				"iconPath": "static/icons/tab-user.png",
-				"selectedIconPath": "static/icons/tab-user-active.png"
+				"iconPath": "static/tab-user.png",
+				"selectedIconPath": "static/tab-user-active.png"
 			}
 		]
 	}

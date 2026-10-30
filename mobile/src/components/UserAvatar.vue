@@ -2,11 +2,11 @@
   <view
     class="zen-user-avatar"
     :style="{
-      width: size + 'px',
-      height: size + 'px',
-      minWidth: size + 'px',
-      minHeight: size + 'px',
-      borderRadius: (size / 2) + 'px',
+      width: (size || 56) + 'px',
+      height: (size || 56) + 'px',
+      minWidth: (size || 56) + 'px',
+      minHeight: (size || 56) + 'px',
+      borderRadius: ((size || 56) / 2) + 'px',
     }"
   >
     <!-- 若用户自定义上传了有效真实头像，展示头像图片 -->
@@ -21,13 +21,21 @@
       v-else
       class="text-avatar-badge"
       :style="{
-        fontSize: (fontSize || Math.round(size * 0.42)) + 'px',
+        fontSize: (fontSize || Math.round((size || 56) * 0.44)) + 'px',
       }"
     >
       <text class="avatar-char">{{ firstChar }}</text>
     </view>
   </view>
 </template>
+
+<script lang="ts">
+export default {
+  options: {
+    virtualHost: true,
+  },
+}
+</script>
 
 <script setup lang="ts">
 import { computed } from 'vue'
@@ -49,7 +57,6 @@ const props = withDefaults(
 const hasValidImage = computed(() => {
   if (!props.src) return false
   const s = props.src.trim()
-  // 排除默认的女人图片与空链接
   if (s.includes('concierge_avatar.jpg') || s === '') {
     return false
   }
@@ -61,7 +68,8 @@ const firstChar = computed(() => {
   if (!n) return '客'
   // 若是“游客xxxx”，取“客”或字母
   if (n.startsWith('游客') && n.length > 2) {
-    return n.charAt(2).toUpperCase()
+    const ch = n.charAt(2)
+    return ch ? ch.toUpperCase() : '客'
   }
   return n.charAt(0).toUpperCase()
 })
@@ -76,13 +84,13 @@ const firstChar = computed(() => {
   justify-content: center;
   box-sizing: border-box;
   flex-shrink: 0;
+  border-radius: 50%;
 }
 
 .avatar-img {
   width: 100%;
   height: 100%;
   border-radius: 50%;
-  object-fit: cover;
   display: block;
 }
 
@@ -90,20 +98,20 @@ const firstChar = computed(() => {
   width: 100%;
   height: 100%;
   border-radius: 50%;
-  background: #111111;
+  background: #1A1A1A;
   color: #D4AF37;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-weight: 600;
-  letter-spacing: 0;
-  box-shadow: inset 0 0 0 1px rgba(212, 175, 55, 0.35);
+  font-weight: 700;
+  box-shadow: inset 0 0 0 1.5px rgba(212, 175, 55, 0.45);
   box-sizing: border-box;
 }
 
 .avatar-char {
   color: #D4AF37;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Helvetica Neue", sans-serif;
   line-height: 1;
+  text-align: center;
 }
 </style>

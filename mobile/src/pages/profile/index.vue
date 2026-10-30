@@ -2,63 +2,68 @@
   <view class="zen-page-container">
     <!-- 顶部状态栏与用户头像信息 -->
     <view class="profile-header">
-      <view class="user-info-row" v-if="isLoggedIn">
-        <view class="user-avatar-wrap" @tap="showProfileEditModal = true">
-          <UserAvatar
-            :src="currentUser.avatar"
-            :name="currentUser.nickname || currentUser.name || wallet.userName"
-            :size="64"
-          />
-          <view class="avatar-edit-badge">
-            <image class="linear-pencil-icon" :src="linearPencil" mode="aspectFit" />
+      <!-- 1. 已登录用户顶栏 -->
+      <template v-if="isLoggedIn">
+        <view class="user-info-row">
+          <view class="user-avatar-wrap" @tap="showProfileEditModal = true">
+            <UserAvatar
+              :src="currentUser.avatar"
+              :name="currentUser.nickname || currentUser.name || wallet.userName"
+              :size="56"
+            />
+            <view class="avatar-edit-badge">
+              <image class="linear-pencil-icon" :src="linearPencil" mode="aspectFit" />
+            </view>
+          </view>
+          <view class="user-text-meta">
+            <view class="user-name-line">
+              <text class="user-name">{{ currentUser.nickname || currentUser.name || wallet.userName || '尊享贵宾' }}</text>
+              <text class="vip-badge-pill" :class="{ regular: !isVipTier }">{{ wallet.tierName || (isGuestUser ? '普通游客' : '普通会员') }}</text>
+            </view>
+            <text class="user-id-code">卡号：{{ wallet.vipCardNo || 'NO. 8820 8891' }} · {{ currentUser.phone || currentUser.email || (isGuestUser ? '游客账号' : '已绑定会员') }}</text>
           </view>
         </view>
-        <view class="user-text-meta">
-          <view class="user-name-line">
-            <text class="user-name">{{ currentUser.nickname || currentUser.name || wallet.userName || '尊享贵宾' }}</text>
-            <text class="vip-badge-pill" :class="{ regular: !isVipTier }">{{ wallet.tierName || '普通会员' }}</text>
-          </view>
-          <text class="user-id-code">卡号：{{ wallet.vipCardNo || 'NO. 8820 8891' }} · {{ currentUser.phone || currentUser.email || ((currentUser.isGuest || wallet.isGuest) ? '游客账号' : '已绑定会员') }}</text>
-        </view>
-      </view>
 
-      <!-- 游客转正提示条 -->
-      <view class="guest-upgrade-banner" v-if="isLoggedIn && (currentUser.isGuest || wallet.isGuest)">
-        <view class="upgrade-tip-left">
-          <text class="upgrade-title">当前为游客体验身份</text>
-          <text class="upgrade-sub">一键授权手机号，激活全单8.8折与正式会员</text>
-        </view>
-        <!-- #ifdef MP-WEIXIN -->
-        <button
-          class="btn-upgrade-phone"
-          open-type="getPhoneNumber"
-          @getphonenumber="onGetPhoneNumber"
-        >
-          微信授权转正
-        </button>
-        <!-- #endif -->
-        <!-- #ifndef MP-WEIXIN -->
-        <button class="btn-upgrade-phone" @tap="onSimulateUpgrade">
-          一键绑定转正
-        </button>
-        <!-- #endif -->
-      </view>
-
-      <!-- 未登录游客顶栏：极简轻量，全线性图标，突出登录按钮 -->
-      <view class="user-info-row guest-row" v-else @tap="openAuthModal('pwd-login')">
-        <view class="user-avatar-wrap guest">
-          <image class="brand-avatar-logo" :src="brandLogo" mode="aspectFit" />
-        </view>
-        <view class="user-text-meta">
-          <view class="user-name-line">
-            <text class="user-name">点击登录 / 注册</text>
+        <!-- 游客转正提示条 (仅游客身份显示) -->
+        <view class="guest-upgrade-banner" v-if="isGuestUser">
+          <view class="upgrade-tip-left">
+            <text class="upgrade-title">当前为游客体验身份</text>
+            <text class="upgrade-sub">一键授权手机号，激活全单8.8折与正式会员</text>
           </view>
-          <text class="user-id-code">登录后查看会员权益与行程资产</text>
+          <!-- #ifdef MP-WEIXIN -->
+          <button
+            class="btn-upgrade-phone"
+            open-type="getPhoneNumber"
+            @getphonenumber="onGetPhoneNumber"
+          >
+            微信授权转正
+          </button>
+          <!-- #endif -->
+          <!-- #ifndef MP-WEIXIN -->
+          <button class="btn-upgrade-phone" @tap="onSimulateUpgrade">
+            一键绑定转正
+          </button>
+          <!-- #endif -->
         </view>
-        <view class="guest-login-btn-wrap">
-          <button class="btn-quick-login">登录 / 注册</button>
+      </template>
+
+      <!-- 2. 未登录游客顶栏：极简轻量，全线性图标，突出登录按钮 -->
+      <template v-else>
+        <view class="user-info-row guest-row" @tap="openAuthModal('pwd-login')">
+          <view class="user-avatar-wrap guest">
+            <image class="brand-avatar-logo" :src="brandLogo" mode="aspectFit" />
+          </view>
+          <view class="user-text-meta">
+            <view class="user-name-line">
+              <text class="user-name">点击登录 / 注册</text>
+            </view>
+            <text class="user-id-code">登录后查看会员权益与行程资产</text>
+          </view>
+          <view class="guest-login-btn-wrap">
+            <button class="btn-quick-login">登录 / 注册</button>
+          </view>
         </view>
-      </view>
+      </template>
     </view>
 
     <!-- 主滚动区域 -->
@@ -534,6 +539,14 @@ import { authApi, walletApi, uploadApi } from '../../utils/api'
 
 // 响应式状态
 const isLoggedIn = ref<boolean>(false)
+const isGuestUser = computed(() => {
+  return !!(
+    currentUser.value?.isGuest ||
+    wallet.value?.isGuest ||
+    (currentUser.value?.username && currentUser.value.username.startsWith('guest_')) ||
+    (currentUser.value?.nickname && currentUser.value.nickname.startsWith('游客'))
+  )
+})
 const currentUser = ref<any>({})
 const wallet = ref<any>({})
 const isRefreshing = ref<boolean>(false)
@@ -1756,11 +1769,13 @@ const goToConcierge = () => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin: 12px 16px 0;
+  margin: 14px 0 0;
   padding: 10px 14px;
   background: #1A1A1A;
   border-radius: 8px;
   border: 1px solid rgba(212, 175, 55, 0.3);
+  box-sizing: border-box;
+  width: 100%;
 }
 
 .upgrade-tip-left {
