@@ -35,7 +35,12 @@ export class MarketingService {
   private loadData() {
     try {
       if (fs.existsSync(this.driversFile)) {
-        this.drivers = JSON.parse(fs.readFileSync(this.driversFile, 'utf-8'))
+        const rawDrivers = JSON.parse(fs.readFileSync(this.driversFile, 'utf-8'))
+        this.drivers = (Array.isArray(rawDrivers) ? rawDrivers : []).map((d) => ({
+          ...d,
+          status: d.status || 'active',
+          isFeatured: d.isFeatured ?? true,
+        }))
       } else {
         this.drivers = []
       }
@@ -167,9 +172,9 @@ export class MarketingService {
   getDrivers(onlyFeatured = false): Driver[] {
     let list = this.drivers
     if (onlyFeatured) {
-      list = list.filter((d) => d.isFeatured && d.status === 'active')
+      list = list.filter((d) => d.isFeatured && (!d.status || d.status === 'active'))
     }
-    return list.sort((a, b) => a.sortOrder - b.sortOrder)
+    return list.sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0))
   }
 
   getDriverById(id: string): Driver {
