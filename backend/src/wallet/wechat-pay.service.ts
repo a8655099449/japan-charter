@@ -68,7 +68,7 @@ QwKa22cn2J70opbjRo33EHHn
     const candidatePaths = [
       path.resolve(process.cwd(), 'certs', 'apiclient_key.pem'),
       path.resolve(process.cwd(), 'data', 'certs', 'apiclient_key.pem'),
-      path.resolve(__dirname, '..', '..', 'certs', 'apiclient_key.pem'),
+      path.resolve(process.cwd(), '..', 'certs', 'apiclient_key.pem'),
     ]
     for (const p of candidatePaths) {
       if (fs.existsSync(p)) {
