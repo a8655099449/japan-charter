@@ -5,13 +5,13 @@
       <!-- 1. 已登录用户顶栏 -->
       <template v-if="isLoggedIn">
         <view class="user-info-row">
-          <view class="user-avatar-wrap" @tap="showProfileEditModal = true">
+          <view class="user-avatar-wrap" @tap="handleAvatarClick">
             <UserAvatar
               :src="currentUser.avatar"
               :name="currentUser.nickname || currentUser.name || wallet.userName"
               :size="56"
             />
-            <view class="avatar-edit-badge">
+            <view class="avatar-edit-badge" v-if="!isGuestUser">
               <image class="linear-pencil-icon" :src="linearPencil" mode="aspectFit" />
             </view>
           </view>
@@ -540,11 +540,18 @@ import { authApi, walletApi, uploadApi } from '../../utils/api'
 // 响应式状态
 const isLoggedIn = ref<boolean>(false)
 const isGuestUser = computed(() => {
+  // 1. 若已绑定手机号，或标记为正式会员，一律视为正式会员，绝不作为游客判定
+  if (currentUser.value?.phone || wallet.value?.phone) return false
+  if (currentUser.value?.isGuest === false || wallet.value?.isGuest === false) return false
+
+  // 2. 否则按游客特征判定
   return !!(
     currentUser.value?.isGuest ||
     wallet.value?.isGuest ||
     (currentUser.value?.username && currentUser.value.username.startsWith('guest_')) ||
-    (currentUser.value?.nickname && currentUser.value.nickname.startsWith('游客'))
+    (wallet.value?.username && wallet.value.username.startsWith('guest_')) ||
+    (currentUser.value?.nickname && currentUser.value.nickname.startsWith('游客')) ||
+    (wallet.value?.userName && wallet.value.userName.startsWith('游客'))
   )
 })
 const currentUser = ref<any>({})
@@ -801,6 +808,25 @@ const checkAndLoadSession = async () => {
       const res = await walletApi.getWallet(cachedUser.userId || cachedUser.id)
       if (res) {
         wallet.value = res
+        // 服务端会员资料已转正或更名（如“会员+手机后4位”），同步矫正当前会话与缓存
+        let hasChanges = false
+        if (res.userName && res.userName !== currentUser.value.nickname) {
+          currentUser.value.nickname = res.userName
+          currentUser.value.name = res.userName
+          profileForm.nickname = res.userName
+          hasChanges = true
+        }
+        if (res.phone && currentUser.value.phone !== res.phone) {
+          currentUser.value.phone = res.phone
+          hasChanges = true
+        }
+        if (res.isGuest !== undefined && currentUser.value.isGuest !== res.isGuest) {
+          currentUser.value.isGuest = res.isGuest
+          hasChanges = true
+        }
+        if (hasChanges) {
+          authApi.setSession(token, currentUser.value)
+        }
       }
     } catch (e) {
       console.warn('获取用户钱包失败，使用本地缓存:', e)
@@ -1002,8 +1028,40 @@ const handleForgotSubmit = async () => {
   }
 }
 
+// 点击头像事件：游客无法更换头像和昵称，拦截并引导绑定手机升级为会员
+const handleAvatarClick = () => {
+  if (isGuestUser.value) {
+    uni.showModal({
+      title: '会员专属特权',
+      content: '当前为游客体验身份，更换头像与昵称专属正式会员特权。请先授权绑定手机号升级为会员。',
+      confirmText: '去升级',
+      cancelText: '我知道了',
+      success: (res) => {
+        if (res.confirm) {
+          // #ifndef MP-WEIXIN
+          onSimulateUpgrade()
+          // #endif
+          // #ifdef MP-WEIXIN
+          uni.showToast({
+            title: '请点击上方“微信授权转正”按钮升级',
+            icon: 'none',
+            duration: 2500,
+          })
+          // #endif
+        }
+      },
+    })
+    return
+  }
+  showProfileEditModal.value = true
+}
+
 // 真实选择并上传头像 (调用相册/拍照并直传后端云存储)
 const chooseAndUploadAvatar = () => {
+  if (isGuestUser.value) {
+    uni.showToast({ title: '游客无法更换头像，请先升级为正式会员', icon: 'none' })
+    return
+  }
   if (uploadingAvatar.value) return
   uni.chooseImage({
     count: 1,
@@ -1040,6 +1098,10 @@ const chooseAndUploadAvatar = () => {
 
 // 5. 保存个人资料
 const handleSaveProfile = async () => {
+  if (isGuestUser.value) {
+    uni.showToast({ title: '游客无法修改个人资料，请先升级为正式会员', icon: 'none' })
+    return
+  }
   if (!currentUser.value?.userId && !currentUser.value?.id) return
   submitLoading.value = true
   try {

@@ -347,10 +347,14 @@ export class AuthController {
         name: member.userName,
         nickname: member.userName,
         email: member.email,
+        phone: member.phone,
         avatar: member.avatar,
         role: 'member',
         roleName: member.tierName,
-        isVip: true,
+        isVip: !member.isGuest,
+        isGuest: !!member.isGuest,
+        status: member.status || 'active',
+        openid: member.openid || '',
       },
       member,
     }
@@ -370,6 +374,18 @@ export class AuthController {
       throw new ForbiddenException('您的账号已被管理员禁用，无法正常使用功能，请联系专属客服')
     }
 
+    // 自动自愈：若已绑定手机号，确保其转为正式会员并按规范设置昵称为“会员+手机后四位”
+    if (member.phone && member.phone.length >= 4) {
+      member.isGuest = false
+      if (member.tierName === '普通游客') {
+        member.tierName = '正式会员'
+      }
+      if (!member.userName || member.userName.startsWith('游客')) {
+        member.userName = `会员${member.phone.slice(-4)}`
+        this.walletService.saveData()
+      }
+    }
+
     return {
       user: {
         id: member.userId,
@@ -378,10 +394,14 @@ export class AuthController {
         name: member.userName,
         nickname: member.userName,
         email: member.email,
+        phone: member.phone,
         avatar: member.avatar,
         role: 'member',
         roleName: member.tierName,
-        isVip: true,
+        isVip: !member.isGuest,
+        isGuest: !!member.isGuest,
+        status: member.status || 'active',
+        openid: member.openid || '',
       },
       member,
     }

@@ -82,7 +82,7 @@ export class WalletService {
     }
   }
 
-  private saveData() {
+  saveData() {
     try {
       if (!fs.existsSync(this.dataDir)) {
         fs.mkdirSync(this.dataDir, { recursive: true })
@@ -861,7 +861,20 @@ export class WalletService {
    */
   findMemberById(userId: string): WalletItem | undefined {
     if (!userId) return undefined
-    return this.wallets.get(userId)
+    const member = this.wallets.get(userId)
+    if (member && member.phone && member.phone.length >= 4) {
+      if (member.isGuest || member.tierName === '普通游客' || !member.userName || member.userName.startsWith('游客')) {
+        member.isGuest = false
+        if (member.tierName === '普通游客' || !member.tierName) {
+          member.tierName = '正式会员'
+        }
+        if (!member.userName || member.userName.startsWith('游客')) {
+          member.userName = `会员${member.phone.slice(-4)}`
+        }
+        this.saveData()
+      }
+    }
+    return member
   }
 
   /**
@@ -928,6 +941,11 @@ export class WalletService {
     const member = this.wallets.get(userId)
     if (!member) {
       throw new NotFoundException(`未找到目标会员 (ID: ${userId})`)
+    }
+
+    // 游客无法更换头像和昵称，该功能专属正式会员
+    if (member.isGuest && (dto.nickname || dto.avatar)) {
+      throw new ForbiddenException('游客身份无法更换头像与昵称，请先绑定手机号升级为正式会员')
     }
 
     if (dto.nickname && dto.nickname.trim()) {
@@ -1021,6 +1039,17 @@ export class WalletService {
       // 检查账号状态是否被禁用
       if (member.status === 'disabled') {
         throw new ForbiddenException('您的账号已被管理员禁用，无法正常使用功能，请联系专属客服')
+      }
+      // 自动自愈：若已绑定手机号，确保其转为正式会员并按规范设置昵称为“会员+手机后四位”
+      if (member.phone && member.phone.length >= 4) {
+        member.isGuest = false
+        if (member.tierName === '普通游客') {
+          member.tierName = '正式会员'
+        }
+        if (!member.userName || member.userName.startsWith('游客')) {
+          member.userName = `会员${member.phone.slice(-4)}`
+          this.saveData()
+        }
       }
       return {
         isNewUser: false,
@@ -1134,7 +1163,9 @@ export class WalletService {
     member.phone = finalPhone
     member.isGuest = false
     member.tierName = '正式会员'
-        member.updatedAt = new Date().toISOString().split('T')[0]
+    const suffix = finalPhone.slice(-4)
+    member.userName = `会员${suffix}`
+    member.updatedAt = new Date().toISOString().split('T')[0]
 
     this.saveData()
     return member
