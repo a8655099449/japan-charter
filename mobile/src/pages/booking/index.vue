@@ -1,7 +1,6 @@
 <template>
   <view class="zen-booking-page">
-    <scroll-view scroll-y class="booking-scroll">
-      <view class="booking-content">
+    <view class="booking-content">
         <!-- 1. 所选包车产品信息卡片 -->
         <view class="product-summary-card" v-if="product.id">
           <image class="summary-thumb" :src="product.coverImage" mode="aspectFill" />
@@ -80,6 +79,9 @@
             <textarea
               class="form-textarea"
               v-model="formData.notes"
+              :disable-default-padding="true"
+              cursor-spacing="50"
+              fixed="false"
               placeholder="例如：需要准备1个儿童安全座椅、同行有大件高尔夫球包、希望推荐沿途私汤温泉等"
             ></textarea>
           </view>
@@ -146,15 +148,18 @@
                 <view class="method-meta">
                   <view class="method-title-row">
                     <text class="method-title">微信支付 (WeChat Pay)</text>
+                    <text class="method-badge wechat">直连官方收银台</text>
                   </view>
-                  <text class="method-sub">官方跨境安全直连 · 人民币实时结算</text>
+                  <text class="method-sub">官方跨境安全直连 · 支持国际信用卡/零钱/储蓄卡</text>
                 </view>
               </view>
             </view>
           </view>
         </view>
+
+        <!-- 底部安全缓冲占位，确保无论任何屏幕都能完整滚至可视区 -->
+        <view class="bottom-safe-space"></view>
       </view>
-    </scroll-view>
 
     <!-- 底部固定提交栏 -->
     <view class="booking-bottom-bar">
@@ -167,10 +172,12 @@
       </view>
       <view
         class="bar-submit-btn"
-        :class="{ loading: isSubmitting }"
+        :class="{ loading: isSubmitting, wechat: payMethod === 'wechat' }"
         @tap="handleSubmitOrder"
       >
-        <text class="submit-btn-text">{{ isSubmitting ? '正在出单中...' : '确认预约并支付' }}</text>
+        <text class="submit-btn-text">
+          {{ isSubmitting ? '正在出单中...' : (payMethod === 'wechat' ? `微信支付 ¥${payAmount.toLocaleString()}` : '确认储值抵扣') }}
+        </text>
       </view>
     </view>
 
@@ -425,31 +432,75 @@ const handleSubmitOrder = async () => {
       await loadWallet()
       uni.$emit('wallet-updated')
     } else {
-      // 微信支付
-      const rechargeRes = await walletApi.createRecharge({
-        tierId: 'tier_custom_order',
-        amount: payAmount.value,
-        paymentMethod: 'wechat',
-      }, uid)
+      // 微信支付 (真实官方直连，支持小程序原生收银台)
+      uni.showLoading({ title: '正在调起微信支付...', mask: true })
+      try {
+        const user = authApi.getUser()
+        const openid = user?.openid || wallet.value?.openid || ''
+        const rechargeRes = await walletApi.createRecharge({
+          tierId: 'tier_custom',
+          amount: payAmount.value,
+          paymentMethod: 'wechat_pay',
+          openid,
+          useRealPay: true,
+        }, uid)
 
-      const wxOrderNo = rechargeRes.orderNo || orderNo
+        uni.hideLoading()
+        const wxOrderNo = rechargeRes.orderNo || orderNo
 
-      // 弹窗提示方案一 Mock 支付或调起原生支付
-      uni.showModal({
-        title: '微信支付收银台',
-        content: `需支付 ¥${payAmount.value.toLocaleString()} 元。点击确定即可完成测试支付确认。`,
-        confirmText: '确认支付',
-        cancelText: '取消',
-        success: async (modalRes) => {
-          if (modalRes.confirm) {
-            await walletApi.mockPay({ orderNo: wxOrderNo, result: 'success' })
-            completedOrderNo.value = wxOrderNo
-            showSuccessModal.value = true
-            await loadWallet()
-            uni.$emit('wallet-updated')
-          }
-        },
-      })
+        // 小程序端调起真实微信支付官方原生收银台
+        if (rechargeRes.payParams && !rechargeRes.isMock) {
+          // #ifdef MP-WEIXIN
+          uni.requestPayment({
+            provider: 'wxpay',
+            timeStamp: rechargeRes.payParams.timeStamp,
+            nonceStr: rechargeRes.payParams.nonceStr,
+            package: rechargeRes.payParams.package,
+            signType: rechargeRes.payParams.signType || 'RSA',
+            paySign: rechargeRes.payParams.paySign,
+            success: async () => {
+              uni.showLoading({ title: '出单确认中...' })
+              try {
+                await walletApi.syncOrderStatus(wxOrderNo)
+              } catch (e) {}
+              uni.hideLoading()
+              completedOrderNo.value = wxOrderNo
+              showSuccessModal.value = true
+              await loadWallet()
+              uni.$emit('wallet-updated')
+            },
+            fail: (payErr: any) => {
+              if (!payErr?.errMsg?.includes('cancel')) {
+                uni.showToast({ title: payErr?.errMsg || '微信支付取消或失败', icon: 'none' })
+              }
+            },
+          })
+          return
+          // #endif
+        }
+
+        // 模拟测试或降级支付
+        uni.showModal({
+          title: '微信支付确认',
+          content: `本次包车服务实付金额 ¥${payAmount.value.toLocaleString()} 元，点击确认完成体验支付。`,
+          confirmText: '确认支付',
+          cancelText: '取消',
+          success: async (modalRes) => {
+            if (modalRes.confirm) {
+              uni.showLoading({ title: '正在确认订单...' })
+              await walletApi.mockPay({ orderNo: wxOrderNo, result: 'success' })
+              uni.hideLoading()
+              completedOrderNo.value = wxOrderNo
+              showSuccessModal.value = true
+              await loadWallet()
+              uni.$emit('wallet-updated')
+            }
+          },
+        })
+      } catch (payErr: any) {
+        uni.hideLoading()
+        uni.showToast({ title: payErr?.message || '发起支付失败，请稍后重试', icon: 'none' })
+      }
     }
   } catch (err: any) {
     console.error('提交订单失败:', err)
@@ -471,25 +522,25 @@ const goToOrdersList = () => {
 
 <style scoped>
 .zen-booking-page {
-  display: flex;
-  flex-direction: column;
-  height: 100vh;
+  min-height: 100vh;
   background: #F8F8F7;
   color: #111111;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", sans-serif;
   box-sizing: border-box;
 }
 
-.booking-scroll {
-  flex: 1;
-  height: 0;
-}
-
 .booking-content {
-  padding: 16px 16px 90px;
+  padding: 16px 16px calc(100px + env(safe-area-inset-bottom));
+  padding-bottom: calc(100px + constant(safe-area-inset-bottom));
   display: flex;
   flex-direction: column;
   gap: 14px;
+  box-sizing: border-box;
+}
+
+.bottom-safe-space {
+  height: 24px;
+  width: 100%;
 }
 
 /* 1. 产品摘要卡片 */
@@ -776,6 +827,12 @@ const goToOrdersList = () => {
   color: #111111;
 }
 
+.method-badge.wechat {
+  background: #E8F8EE;
+  color: #07C160;
+  font-weight: 600;
+}
+
 .method-badge {
   font-size: 9px;
   background: #111111;
@@ -793,22 +850,24 @@ const goToOrdersList = () => {
   color: #EF4444;
 }
 
-/* 底部操作条 */
+/* 底部操作条 (防透底、防挤压、带安全区垫高) */
 .booking-bottom-bar {
   position: fixed;
   bottom: 0;
   left: 0;
   right: 0;
-  height: 56px;
+  min-height: 64px;
   background: #FFFFFF;
   border-top: 1px solid #EBEBEA;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 16px;
-  padding-bottom: constant(safe-area-inset-bottom);
-  padding-bottom: env(safe-area-inset-bottom);
-  z-index: 99;
+  padding: 10px 16px;
+  padding-bottom: calc(12px + env(safe-area-inset-bottom));
+  padding-bottom: calc(12px + constant(safe-area-inset-bottom));
+  box-sizing: border-box;
+  box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.06);
+  z-index: 999;
 }
 
 .bar-total-info {
@@ -817,7 +876,7 @@ const goToOrdersList = () => {
 }
 
 .bar-total-label {
-  font-size: 10px;
+  font-size: 11px;
   color: #888888;
 }
 
@@ -828,21 +887,30 @@ const goToOrdersList = () => {
 }
 
 .bar-currency {
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 700;
+  color: #111111;
 }
 
 .bar-amount {
-  font-size: 19px;
+  font-size: 20px;
   font-weight: 800;
   color: #111111;
 }
 
 .bar-submit-btn {
-  padding: 10px 24px;
+  padding: 12px 20px;
   background: #111111;
-  border-radius: 6px;
+  border-radius: 8px;
   cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.2s ease;
+}
+
+.bar-submit-btn.wechat {
+  background: #07C160;
 }
 
 .bar-submit-btn.loading {
@@ -850,7 +918,7 @@ const goToOrdersList = () => {
 }
 
 .submit-btn-text {
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 700;
   color: #FFFFFF;
 }
