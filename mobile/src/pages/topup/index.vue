@@ -13,9 +13,8 @@
             <text class="balance-big-val">{{ Number(wallet.balance || 0).toLocaleString() }}</text>
           </view>
           <view class="balance-detail-pills">
-            <text class="pill-item">本金：¥{{ Number(wallet.baseBalance || 0).toLocaleString() }}</text>
-            <text class="pill-item">礼遇金：¥{{ Number(wallet.bonusBalance || 0).toLocaleString() }}</text>
-            <text class="pill-item highlight">{{ wallet.hasDiscount && wallet.discountText ? '已享全单 ' + wallet.discountText : '充值达标享专属折扣' }}</text>
+            <text class="pill-item highlight">{{ wallet.hasDiscount && wallet.discountText ? '已激活全单 ' + wallet.discountText + ' 专享折扣' : '充值即享对应等级会员包车折扣' }}</text>
+            <text class="pill-item">纯本金储值 · 消费按单抵扣</text>
           </view>
         </view>
 
@@ -23,7 +22,7 @@
         <view class="section-card">
           <view class="section-card-title-row">
             <text class="section-card-title">请选择储值尊享档位</text>
-            <text class="section-tip">实时到账 · 赠额即刻可用</text>
+            <text class="section-tip">实时到账 · 消费随心抵扣</text>
           </view>
 
           <!-- 档位网格 (含自定义金额卡片) -->
@@ -42,8 +41,8 @@
                 <text class="tier-amount-unit">¥</text>
                 <text class="tier-amount-val">{{ Number(tier.amount).toLocaleString() }}</text>
               </view>
-              <view class="tier-bonus-badge" v-if="tier.bonus > 0">
-                <text class="bonus-text">赠送 ¥{{ Number(tier.bonus).toLocaleString() }}</text>
+              <view class="tier-bonus-badge custom-badge" v-if="tier.tag">
+                <text class="bonus-text">{{ tier.tag }}</text>
               </view>
             </view>
 
@@ -104,19 +103,15 @@
 
         <!-- 4. 所选档位礼遇明细 -->
         <view class="section-card">
-          <text class="section-card-title">档位专享权益礼遇</text>
+          <text class="section-card-title">档位专享权益明细</text>
           <view class="active-tier-summary">
             <view class="summary-line">
-              <text class="line-k">实付充值本金</text>
+              <text class="line-k">实付储值金额</text>
               <text class="line-v bold">¥{{ formattedPayAmount }} 元</text>
             </view>
-            <view class="summary-line" v-if="!isCustomTier && currentBonus > 0">
-              <text class="line-k">尊享赠送金额</text>
-              <text class="line-v bonus">+¥{{ Number(currentBonus).toLocaleString() }} 元</text>
-            </view>
             <view class="summary-line total">
-              <text class="line-k bold">实际到账总可用额度</text>
-              <text class="line-v total-val">¥{{ formattedTotalArrival }} 元</text>
+              <text class="line-k bold">实际到账可用余额</text>
+              <text class="line-v total-val">¥{{ formattedPayAmount }} 元</text>
             </view>
           </view>
 
@@ -218,8 +213,7 @@ const formattedPayAmount = computed(() => {
 
 // 当前赠送金额数值
 const currentBonus = computed(() => {
-  if (isCustomTier.value) return 0
-  return activeStandardTier.value?.bonus || 0
+  return 0
 })
 
 // 实际到账总额

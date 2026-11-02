@@ -63,7 +63,27 @@ export class WalletService {
         if (Array.isArray(loaded) && loaded.length > 0) {
           this.tiers = loaded
         }
-      } else {
+      }
+      // 业务规范：充值不需要再送金额，充多少就是多少；确保所有档位 bonus 均为 0
+      let tiersChanged = false
+      for (const t of this.tiers) {
+        if (t.bonus !== 0) {
+          t.bonus = 0
+          tiersChanged = true
+        }
+        if (t.tag && t.tag.includes('赠')) {
+          t.tag = t.tag.replace(/ · 赠\d+%/g, '').replace(/赠\d+%/g, '')
+          tiersChanged = true
+        }
+        if (t.description && t.description.includes('赠')) {
+          t.description = t.description.replace(/，?赠\s*[\d,]+\s*元[^，。]*/g, '')
+          tiersChanged = true
+        }
+        if (Array.isArray(t.benefits)) {
+          t.benefits = t.benefits.filter((b) => !b.includes('赠') && !b.includes('礼遇赠金'))
+        }
+      }
+      if (tiersChanged || !fs.existsSync(this.tiersFile)) {
         this.saveTiers()
       }
       if (fs.existsSync(this.discountTiersFile)) {
@@ -102,13 +122,12 @@ export class WalletService {
       id: 'tier_5000',
       name: '5,000 元礼遇档',
       amount: 5000,
-      bonus: 300,
+      bonus: 0,
       currency: 'CNY',
       rmbEstimate: '5,000 元',
-      description: '全日包车专享 8.8 折，赠 300 元专属抵扣礼遇金',
+      description: '充值享对应会员折扣权益，纯本金充值无赠金额度',
       benefits: [
-        '全日包车专享 8.8 折',
-        '赠 300 元礼遇赠金',
+        '全日包车专享对应会员折扣',
         '专属在日管家行前协调',
         '丰田埃尔法 VIP 优先派车',
       ],
@@ -117,14 +136,13 @@ export class WalletService {
       id: 'tier_10000',
       name: '10,000 元尊荣档',
       amount: 10000,
-      bonus: 800,
+      bonus: 0,
       currency: 'CNY',
       rmbEstimate: '10,000 元',
-      tag: '热荐 · 赠8%',
-      description: '赠 800 元礼遇金 + 尊享优先调度保障',
+      tag: '热荐',
+      description: '充值达标享尊荣调度保障',
       benefits: [
-        '全日包车专享 8.8 折',
-        '赠 800 元礼遇赠金',
+        '全日包车专享对应会员折扣',
         '专机级机场接送机优先通道',
         '金牌五星组长司导专属服务',
       ],
@@ -133,14 +151,13 @@ export class WalletService {
       id: 'tier_20000',
       name: '20,000 元黑金极上档',
       amount: 20000,
-      bonus: 2000,
+      bonus: 0,
       currency: 'CNY',
       rmbEstimate: '20,000 元',
       tag: '尊享',
-      description: '高端深度定制行程专享 + 赠 2,000 元礼遇金',
+      description: '高端深度定制行程专享',
       benefits: [
-        '全日包车专享 8.8 折',
-        '赠 2,000 元礼遇赠金',
+        '全日包车专享对应会员折扣',
         '丰田世纪 / 雷克萨斯 LM500h 优先派车保障',
         '稀缺米其林怀石料亭免费协约预订',
       ],
@@ -149,14 +166,13 @@ export class WalletService {
       id: 'tier_50000',
       name: '50,000 元名流定制档',
       amount: 50000,
-      bonus: 6000,
+      bonus: 0,
       currency: 'CNY',
       rmbEstimate: '50,000 元',
       tag: '极上',
-      description: '名门高尔夫与全日本全境 VIP 专车调度 + 赠 6,000 元',
+      description: '名门高尔夫与全日本全境 VIP 专车调度',
       benefits: [
-        '全单 8.8 折专享黑金会员价',
-        '赠 6,000 元礼遇赠金',
+        '全单专享黑金会员价',
         '全日本各城市 30 分钟应急车辆调度',
         '多日环岛行程专属行程总监定制',
       ],
@@ -165,12 +181,12 @@ export class WalletService {
       id: 'tier_100_test',
       name: '100 元体验档',
       amount: 100,
-      bonus: 10,
+      bonus: 0,
       currency: 'CNY',
       rmbEstimate: '100 元',
       tag: '体验',
       description: '用于微信支付与储值抵扣全链路快捷测试体验',
-      benefits: ['全单 8.8 折专享会员价', '用于微信支付极速验证'],
+      benefits: ['全单专享会员价', '用于微信支付极速验证'],
     },
   ]
 
@@ -350,13 +366,8 @@ export class WalletService {
       throw new BadRequestException('充值金额最低为 0.1 元')
     }
 
-    let bonus = Number(dto.bonus || 0)
-    if (dto.tierId && dto.tierId !== 'tier_custom') {
-      const tier = this.tiers.find((t) => t.id === dto.tierId)
-      if (tier) {
-        bonus = tier.bonus
-      }
-    }
+    // 业务铁律：充值不需要送金额，充多少到账就是多少，bonus 强制为 0
+    let bonus = 0
 
     const orderNo = `RC${Date.now()}${Math.floor(100 + Math.random() * 900)}`
     const nowStr = new Date().toISOString().replace('T', ' ').substring(0, 19)

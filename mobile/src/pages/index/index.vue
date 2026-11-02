@@ -45,20 +45,72 @@
           </view>
         </view>
 
-        <!-- 2. 城市分类滑动标签栏 -->
-        <scroll-view scroll-x class="category-scroll" :show-scrollbar="false">
-          <view class="category-list">
-            <view
-              v-for="cat in categories"
-              :key="cat.id"
-              class="cat-chip"
-              :class="{ active: activeCategory === cat.code }"
-              @tap="selectCategory(cat.code)"
-            >
-              <text class="cat-chip-text">{{ cat.name }}</text>
+        <!-- 2. 会员体系尊享专区 (黑金轻奢视觉原型：四大等级开卡与礼遇) -->
+        <view class="vip-tier-banner" @tap="showVipModal = true">
+          <view class="vip-banner-head">
+            <view class="vip-banner-title-box">
+              <view class="vip-crown-badge">
+                <image class="linear-crown-icon" :src="linearCrown" mode="aspectFit" />
+                <text class="vip-badge-label">NAGIO VIP CLUB</text>
+              </view>
+              <text class="vip-banner-main-title">创専 · VIP 尊享会籍体系</text>
+            </view>
+            <view class="vip-banner-more">
+              <text class="more-text">查看全景权益</text>
+              <text class="more-arrow">›</text>
             </view>
           </view>
-        </scroll-view>
+
+          <!-- 四大等级横滑卡片 -->
+          <scroll-view scroll-x class="vip-tier-scroll" :show-scrollbar="false">
+            <view class="vip-tier-list">
+              <!-- 银卡 -->
+              <view class="vip-tier-card silver">
+                <view class="tier-card-top">
+                  <text class="tier-card-name">银卡会员</text>
+                  <text class="tier-card-price">¥399</text>
+                </view>
+                <view class="tier-card-discount">全单专享 <text class="highlight">95折</text></view>
+                <view class="tier-card-coupon">送 ¥400 抵扣券 (满800可用)</view>
+                <view class="tier-card-suit">适合：偶尔短途、接送机</view>
+              </view>
+
+              <!-- 金卡 (主流推荐) -->
+              <view class="vip-tier-card gold hot">
+                <view class="hot-ribbon">主流热荐</view>
+                <view class="tier-card-top">
+                  <text class="tier-card-name">金卡会员</text>
+                  <text class="tier-card-price">¥699</text>
+                </view>
+                <view class="tier-card-discount">全单专享 <text class="highlight">9折</text></view>
+                <view class="tier-card-coupon">送 ¥700 抵扣券 (满2000可用)</view>
+                <view class="tier-card-suit">适合：2次以上用车首选</view>
+              </view>
+
+              <!-- 钻卡 -->
+              <view class="vip-tier-card diamond">
+                <view class="tier-card-top">
+                  <text class="tier-card-name">钻卡会员</text>
+                  <text class="tier-card-price">¥1,999</text>
+                </view>
+                <view class="tier-card-discount">全单专享 <text class="highlight">85折</text></view>
+                <view class="tier-card-coupon">送 ¥2000 抵扣券 (满3000可用)</view>
+                <view class="tier-card-suit">适合：高频、家庭、多次包车</view>
+              </view>
+
+              <!-- 黑卡 -->
+              <view class="vip-tier-card black">
+                <view class="tier-card-top">
+                  <text class="tier-card-name">黑金卡会员</text>
+                  <text class="tier-card-price">¥9,999</text>
+                </view>
+                <view class="tier-card-discount">全单专享 <text class="highlight">8折</text></view>
+                <view class="tier-card-coupon">送 ¥10000 券 (10张¥1000)</view>
+                <view class="tier-card-suit">适合：企业、高净值、年消费大</view>
+              </view>
+            </view>
+          </scroll-view>
+        </view>
 
         <!-- 3. 金牌在日司导专区 (横向滑动) -->
         <view class="section-container" v-if="drivers.length > 0">
@@ -105,7 +157,22 @@
           </scroll-view>
         </view>
 
-        <!-- 4. 经典包车货架商品卡片列表 -->
+        <!-- 4. 城市分类滑动标签栏 (已移动至金牌司导下方，紧挨路线列表) -->
+        <scroll-view scroll-x class="category-scroll" :show-scrollbar="false">
+          <view class="category-list">
+            <view
+              v-for="cat in categories"
+              :key="cat.id"
+              class="cat-chip"
+              :class="{ active: activeCategory === cat.code }"
+              @tap="selectCategory(cat.code)"
+            >
+              <text class="cat-chip-text">{{ cat.name }}</text>
+            </view>
+          </view>
+        </scroll-view>
+
+        <!-- 5. 经典包车货架商品卡片列表 -->
         <view class="section-container">
           <view class="section-header">
             <view class="section-title-box">
@@ -175,6 +242,71 @@
       </view>
     </scroll-view>
 
+    <!-- 会员体系全景权益原型展示弹窗 -->
+    <view class="zen-modal-mask" v-if="showVipModal" @tap.self="showVipModal = false">
+      <view class="zen-modal-card vip-system-modal">
+        <view class="vip-modal-head">
+          <view class="modal-head-title-row">
+            <image class="linear-crown-icon" :src="linearCrown" mode="aspectFit" />
+            <text class="vip-modal-title">NAGIO VIP 尊享会籍体系</text>
+          </view>
+          <view class="vip-modal-close" @tap="showVipModal = false">✕</view>
+        </view>
+        <text class="vip-modal-sub">开卡立享全单折扣与大额礼遇抵扣券 · 权益长期有效</text>
+
+        <view class="vip-matrix-list">
+          <!-- 银卡 -->
+          <view class="matrix-card">
+            <view class="matrix-row-1">
+              <text class="matrix-name silver">银卡会员</text>
+              <text class="matrix-fee">开卡费 ¥399</text>
+              <text class="matrix-discount">95折</text>
+            </view>
+            <view class="matrix-gift"><text class="gift-tag">开卡礼</text> 送 400 元抵扣券（满800可用）</view>
+            <view class="matrix-suit">适合人群：偶尔短途、接送机出行</view>
+          </view>
+
+          <!-- 金卡 (热荐) -->
+          <view class="matrix-card hot">
+            <view class="matrix-hot-tag">主流推荐</view>
+            <view class="matrix-row-1">
+              <text class="matrix-name gold">金卡会员</text>
+              <text class="matrix-fee">开卡费 ¥699</text>
+              <text class="matrix-discount bold">9折</text>
+            </view>
+            <view class="matrix-gift"><text class="gift-tag">开卡礼</text> 送 700 元抵扣券（满2000可用）</view>
+            <view class="matrix-suit">适合人群：主流热荐，2次以上用车即回本</view>
+          </view>
+
+          <!-- 钻卡 -->
+          <view class="matrix-card">
+            <view class="matrix-row-1">
+              <text class="matrix-name diamond">钻卡会员</text>
+              <text class="matrix-fee">开卡费 ¥1,999</text>
+              <text class="matrix-discount bold">85折</text>
+            </view>
+            <view class="matrix-gift"><text class="gift-tag">开卡礼</text> 送 2,000 元抵扣券（满3000可用）</view>
+            <view class="matrix-suit">适合人群：高频出行、家庭游、多次包车</view>
+          </view>
+
+          <!-- 黑卡 -->
+          <view class="matrix-card black">
+            <view class="matrix-row-1">
+              <text class="matrix-name black">黑金卡会员</text>
+              <text class="matrix-fee">开卡费 ¥9,999</text>
+              <text class="matrix-discount extreme">8折</text>
+            </view>
+            <view class="matrix-gift"><text class="gift-tag">开卡礼</text> 送 10,000 元券包 (分10张¥1000，每次满3000抵1000)</view>
+            <view class="matrix-suit">适合人群：企业接待、高净值名流、年度大额消费</view>
+          </view>
+        </view>
+
+        <view class="vip-modal-footer">
+          <button class="btn-vip-confirm" @tap="showVipModal = false">我知道了</button>
+        </view>
+      </view>
+    </view>
+
     <!-- 悬浮专属管家快捷入口 -->
     <view class="floating-concierge" @tap="openConcierge">
       <view class="concierge-bubble">
@@ -227,6 +359,7 @@
 
 <script setup lang="ts">
 const brandLogo = '/static/logo.png'
+const linearCrown = '/static/icons/crown.png'
 import { ref, computed, onMounted } from 'vue'
 import { onPullDownRefresh } from '@dcloudio/uni-app'
 import { marketingApi, productsApi } from '../../utils/api'
@@ -247,6 +380,7 @@ const activeCategory = ref<string>('all')
 
 const isRefreshing = ref<boolean>(false)
 const showNoticeModal = ref<boolean>(false)
+const showVipModal = ref<boolean>(false)
 const showVideoModal = ref<boolean>(false)
 
 // 过滤后的产品列表
@@ -844,9 +978,9 @@ const openConcierge = () => {
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
-  padding-top: 10px;
-  border-top: 1px solid #F0F0EE;
-  margin-top: 4px;
+  padding-top: 6px;
+  border-top: none;
+  margin-top: 2px;
 }
 
 .price-left {
@@ -1099,3 +1233,302 @@ const openConcierge = () => {
   color: #FFFFFF;
 }
 </style>
+
+
+/* 会员尊享中心黑金横幅与卡片 */
+.vip-tier-banner {
+  background: linear-gradient(135deg, #1C1C1E 0%, #0F0F10 100%);
+  border-radius: 12px;
+  padding: 14px 12px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
+  border: 1px solid rgba(255, 215, 0, 0.2);
+  margin-top: 2px;
+}
+
+.vip-banner-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.vip-banner-title-box {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.vip-crown-badge {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.linear-crown-icon {
+  width: 14px;
+  height: 14px;
+}
+
+.vip-badge-label {
+  font-size: 10px;
+  font-weight: 800;
+  color: #D4AF37;
+  letter-spacing: 0.5px;
+}
+
+.vip-banner-main-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: #FFFFFF;
+}
+
+.vip-banner-more {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  background: rgba(255, 255, 255, 0.1);
+  padding: 3px 8px;
+  border-radius: 12px;
+}
+
+.more-text {
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.more-arrow {
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.vip-tier-scroll {
+  width: 100%;
+  white-space: nowrap;
+}
+
+.vip-tier-list {
+  display: inline-flex;
+  gap: 10px;
+  padding: 4px 0;
+}
+
+.vip-tier-card {
+  width: 160px;
+  flex-shrink: 0;
+  border-radius: 8px;
+  padding: 10px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  box-sizing: border-box;
+  position: relative;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.vip-tier-card.hot {
+  border-color: rgba(212, 175, 55, 0.6);
+  background: linear-gradient(135deg, rgba(212, 175, 55, 0.15) 0%, rgba(20, 20, 22, 0.8) 100%);
+}
+
+.hot-ribbon {
+  position: absolute;
+  top: 0;
+  right: 0;
+  background: #D4AF37;
+  color: #111111;
+  font-size: 9px;
+  font-weight: 800;
+  padding: 2px 6px;
+  border-top-right-radius: 8px;
+  border-bottom-left-radius: 6px;
+}
+
+.tier-card-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.tier-card-name {
+  font-size: 13px;
+  font-weight: 700;
+  color: #FFFFFF;
+}
+
+.tier-card-price {
+  font-size: 13px;
+  font-weight: 800;
+  color: #D4AF37;
+}
+
+.tier-card-discount {
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.9);
+}
+
+.tier-card-discount .highlight {
+  font-weight: 800;
+  color: #FFD700;
+  font-size: 13px;
+}
+
+.tier-card-coupon {
+  font-size: 10px;
+  color: #07C160;
+  white-space: normal;
+  line-height: 1.3;
+}
+
+.tier-card-suit {
+  font-size: 9px;
+  color: rgba(255, 255, 255, 0.5);
+  margin-top: 2px;
+  white-space: normal;
+  line-height: 1.25;
+}
+
+/* 会籍弹窗样式 */
+.vip-system-modal {
+  max-height: 85vh;
+  overflow-y: auto;
+  width: 90% !important;
+  max-width: 380px !important;
+  padding: 18px 16px !important;
+  border-radius: 14px !important;
+}
+
+.vip-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 4px;
+}
+
+.modal-head-title-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.vip-modal-title {
+  font-size: 16px;
+  font-weight: 800;
+  color: #111111;
+}
+
+.vip-modal-close {
+  font-size: 16px;
+  color: #888888;
+  padding: 4px 8px;
+  cursor: pointer;
+}
+
+.vip-modal-sub {
+  font-size: 11px;
+  color: #666666;
+  margin-bottom: 14px;
+  display: block;
+}
+
+.vip-matrix-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.matrix-card {
+  border: 1px solid #EBEBEA;
+  border-radius: 8px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  position: relative;
+  background: #FDFDFD;
+}
+
+.matrix-card.hot {
+  border-color: #D4AF37;
+  background: #FFFDF5;
+}
+
+.matrix-hot-tag {
+  position: absolute;
+  top: 0;
+  right: 0;
+  background: #D4AF37;
+  color: #111;
+  font-size: 9px;
+  font-weight: 800;
+  padding: 2px 6px;
+  border-top-right-radius: 7px;
+  border-bottom-left-radius: 6px;
+}
+
+.matrix-row-1 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.matrix-name {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.matrix-name.gold { color: #B38600; }
+.matrix-name.diamond { color: #2B6CB0; }
+.matrix-name.black { color: #111111; }
+
+.matrix-fee {
+  font-size: 12px;
+  color: #555555;
+}
+
+.matrix-discount {
+  font-size: 13px;
+  color: #E53E3E;
+  font-weight: 700;
+  margin-left: auto;
+}
+
+.matrix-discount.bold { font-size: 14px; font-weight: 800; }
+.matrix-discount.extreme { font-size: 15px; font-weight: 900; color: #C53030; }
+
+.matrix-gift {
+  font-size: 11px;
+  color: #2F855A;
+  line-height: 1.35;
+}
+
+.gift-tag {
+  background: #C6F6D5;
+  color: #22543D;
+  font-size: 9px;
+  padding: 1px 4px;
+  border-radius: 3px;
+  margin-right: 4px;
+}
+
+.matrix-suit {
+  font-size: 10px;
+  color: #888888;
+}
+
+.vip-modal-footer {
+  display: flex;
+  justify-content: center;
+}
+
+.btn-vip-confirm {
+  width: 100%;
+  background: #111111;
+  color: #FFFFFF;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  padding: 10px 0;
+  border: none;
+}

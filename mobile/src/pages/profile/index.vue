@@ -100,8 +100,7 @@
           <!-- 卡片底部信息 -->
           <view class="card-bottom-row">
             <view class="card-sub-info">
-              <text class="sub-info-label">本金：¥{{ Number(wallet.baseBalance || 0).toLocaleString() }}</text>
-              <text class="sub-info-label">赠金：¥{{ Number(wallet.bonusBalance || 0).toLocaleString() }}</text>
+              <text class="sub-info-label">储值账户可用总额 · 纯净储值消费</text>
             </view>
             <view class="card-discount-tag">{{ wallet.hasDiscount && wallet.discountText ? '全单 ' + wallet.discountText + ' 专享' : '标准费率' }}</view>
           </view>
@@ -114,7 +113,7 @@
               <image class="linear-nav-icon" :src="linearWallet" mode="aspectFit" />
             </view>
             <text class="nav-title">会员储值</text>
-            <text class="nav-sub">充值赠礼遇金</text>
+            <text class="nav-sub">储值享包车折扣</text>
           </view>
 
           <view class="nav-item" @tap="goToConcierge">
