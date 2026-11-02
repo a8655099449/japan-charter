@@ -50,7 +50,7 @@
           <view class="vip-banner-head">
             <view class="vip-banner-title-box">
               <view class="vip-crown-badge">
-                <image class="linear-crown-icon" :src="linearCrown" mode="aspectFit" />
+                <image class="linear-crown-icon" :src="linearCrown" mode="aspectFit" style="width: 14px; height: 14px;" />
                 <text class="vip-badge-label">NAGIO VIP CLUB</text>
               </view>
               <text class="vip-banner-main-title">创専 · VIP 尊享会籍体系</text>
@@ -247,7 +247,7 @@
       <view class="zen-modal-card vip-system-modal">
         <view class="vip-modal-head">
           <view class="modal-head-title-row">
-            <image class="linear-crown-icon" :src="linearCrown" mode="aspectFit" />
+            <image class="linear-crown-icon" :src="linearCrown" mode="aspectFit" style="width: 16px; height: 16px;" />
             <text class="vip-modal-title">NAGIO VIP 尊享会籍体系</text>
           </view>
           <view class="vip-modal-close" @tap="showVipModal = false">✕</view>
@@ -1232,8 +1232,6 @@ const openConcierge = () => {
   font-size: 12px;
   color: #FFFFFF;
 }
-</style>
-
 
 /* 会员尊享中心黑金横幅与卡片 */
 .vip-tier-banner {
@@ -1532,3 +1530,4 @@ const openConcierge = () => {
   padding: 10px 0;
   border: none;
 }
+</style>
