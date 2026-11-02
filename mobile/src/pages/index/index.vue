@@ -16,11 +16,29 @@
         </view>
       </view>
 
-      <!-- 绿牌营运合规资质条 -->
-      <view class="qualification-bar" @tap="showNoticeModal = true">
-        <text class="green-dot"></text>
-        <text class="qual-text">{{ config.qualificationTag || '日本正规国交省绿牌营运车队 · 全车配备法定高额商业险' }}</text>
-        <text class="qual-arrow">›</text>
+      <!-- 顶部 VIP 会籍特权滚动横幅 (替代原资质条，Tag与内容联动上下滚动，点击直达专属详情页) -->
+      <view class="vip-ticker-banner" @tap="goToVipDetail">
+        <swiper
+          vertical
+          autoplay
+          circular
+          :interval="3000"
+          :duration="400"
+          class="ticker-swiper"
+        >
+          <swiper-item v-for="(item, idx) in vipTickerItems" :key="idx" class="ticker-item">
+            <view class="ticker-left-tag">
+              <image class="ticker-crown-icon" :src="linearCrown" mode="aspectFit" />
+              <text class="ticker-tag-text">{{ item.tag }}</text>
+            </view>
+            <text class="ticker-content">{{ item.text }}</text>
+            <text class="ticker-hl" v-if="item.highlight">{{ item.highlight }}</text>
+          </swiper-item>
+        </swiper>
+        <view class="ticker-action">
+          <text class="ticker-action-text">详情</text>
+          <text class="ticker-action-arrow">›</text>
+        </view>
       </view>
     </view>
 
@@ -45,32 +63,7 @@
           </view>
         </view>
 
-        <!-- 2. VIP 会籍特权滚动横幅 (Tag与内容一同上下定时滚动，点击直达专属详情页) -->
-        <view class="vip-ticker-banner" @tap="goToVipDetail">
-          <swiper
-            vertical
-            autoplay
-            circular
-            :interval="3000"
-            :duration="400"
-            class="ticker-swiper"
-          >
-            <swiper-item v-for="(item, idx) in vipTickerItems" :key="idx" class="ticker-item">
-              <view class="ticker-left-tag">
-                <image class="ticker-crown-icon" :src="linearCrown" mode="aspectFit" />
-                <text class="ticker-tag-text">{{ item.tag }}</text>
-              </view>
-              <text class="ticker-content">{{ item.text }}</text>
-              <text class="ticker-hl" v-if="item.highlight">{{ item.highlight }}</text>
-            </swiper-item>
-          </swiper>
-          <view class="ticker-action">
-            <text class="ticker-action-text">详情</text>
-            <text class="ticker-action-arrow">›</text>
-          </view>
-        </view>
-
-        <!-- 3. 金牌在日司导专区 (横向滑动) -->
+        <!-- 2. 金牌在日司导专区 (横向滑动) -->
         <view class="section-container" v-if="drivers.length > 0">
           <view class="section-header">
             <view class="section-title-box">
@@ -460,38 +453,96 @@ const openConcierge = () => {
   font-weight: 500;
 }
 
-/* 资质横条 */
-.qualification-bar {
+/* 顶部 VIP 跑马灯横幅 (替代原资质横条，浅色黑白极简风) */
+.vip-ticker-banner {
   display: flex;
   align-items: center;
-  gap: 6px;
-  margin-top: 10px;
-  padding: 6px 10px;
   background: #F8F8F7;
   border-radius: 6px;
+  height: 38px;
+  padding: 0 10px;
+  margin-top: 10px;
+  border: 1px solid #ECECEC;
+  box-sizing: border-box;
   cursor: pointer;
 }
 
-.green-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #111111;
-  flex-shrink: 0;
+.ticker-swiper {
+  flex: 1;
+  height: 36px;
+  overflow: hidden;
 }
 
-.qual-text {
-  flex: 1;
-  font-size: 11px;
-  color: #444444;
+.ticker-item {
+  display: flex;
+  align-items: center;
+  height: 36px;
+  overflow: hidden;
   white-space: nowrap;
+}
+
+.ticker-left-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: #111111;
+  padding: 2px 6px;
+  border-radius: 4px;
+  flex-shrink: 0;
+  margin-right: 8px;
+}
+
+.ticker-crown-icon {
+  width: 11px;
+  height: 11px;
+  filter: invert(1);
+}
+
+.ticker-tag-text {
+  font-size: 10px;
+  font-weight: 700;
+  color: #FFFFFF;
+  letter-spacing: 0.3px;
+  line-height: 1;
+}
+
+.ticker-content {
+  font-size: 11px;
+  color: #333333;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.qual-arrow {
-  font-size: 14px;
-  color: #888888;
+.ticker-hl {
+  font-size: 11px;
+  font-weight: 800;
+  color: #111111;
+  margin-left: 3px;
+  flex-shrink: 0;
+  background: #ECECEB;
+  padding: 1px 4px;
+  border-radius: 3px;
+}
+
+.ticker-action {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  flex-shrink: 0;
+  margin-left: 6px;
+}
+
+.ticker-action-text {
+  font-size: 11px;
+  color: #8E8E93;
+  font-weight: 500;
+}
+
+.ticker-action-arrow {
+  font-size: 12px;
+  color: #8E8E93;
+  line-height: 1;
 }
 
 /* 主滚动区域 */
@@ -1137,98 +1188,5 @@ const openConcierge = () => {
 .video-close-text {
   font-size: 12px;
   color: #FFFFFF;
-}
-
-/* VIP 会籍滚动跑马灯横幅 (上下轮播极简黑白浅色风) */
-.vip-ticker-banner {
-  display: flex;
-  align-items: center;
-  background: #FFFFFF;
-  border-radius: 8px;
-  height: 40px;
-  padding: 0 12px;
-  border: 1px solid #ECECEC;
-  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.02);
-  margin-top: 4px;
-  box-sizing: border-box;
-  cursor: pointer;
-}
-
-.ticker-left-tag {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  background: #111111;
-  padding: 2px 7px;
-  border-radius: 4px;
-  flex-shrink: 0;
-  margin-right: 8px;
-}
-
-.ticker-crown-icon {
-  width: 12px;
-  height: 12px;
-  filter: invert(1);
-}
-
-.ticker-tag-text {
-  font-size: 10px;
-  font-weight: 700;
-  color: #FFFFFF;
-  letter-spacing: 0.3px;
-  line-height: 1;
-}
-
-.ticker-swiper {
-  flex: 1;
-  height: 38px;
-  overflow: hidden;
-}
-
-.ticker-item {
-  display: flex;
-  align-items: center;
-  height: 38px;
-  overflow: hidden;
-  white-space: nowrap;
-}
-
-.ticker-content {
-  font-size: 11px;
-  color: #333333;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.ticker-hl {
-  font-size: 11px;
-  font-weight: 800;
-  color: #111111;
-  margin-left: 3px;
-  flex-shrink: 0;
-  background: #F0F0EE;
-  padding: 1px 4px;
-  border-radius: 3px;
-}
-
-.ticker-action {
-  display: flex;
-  align-items: center;
-  gap: 1px;
-  flex-shrink: 0;
-  margin-left: 8px;
-}
-
-.ticker-action-text {
-  font-size: 11px;
-  color: #8E8E93;
-  font-weight: 500;
-}
-
-.ticker-action-arrow {
-  font-size: 12px;
-  color: #8E8E93;
-  line-height: 1;
 }
 </style>
