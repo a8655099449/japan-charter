@@ -45,12 +45,8 @@
           </view>
         </view>
 
-        <!-- 2. VIP 会籍特权滚动横幅 (上下定时滚动，点击直达专属详情页) -->
+        <!-- 2. VIP 会籍特权滚动横幅 (Tag与内容一同上下定时滚动，点击直达专属详情页) -->
         <view class="vip-ticker-banner" @tap="goToVipDetail">
-          <view class="ticker-left-tag">
-            <image class="ticker-crown-icon" :src="linearCrown" mode="aspectFit" />
-            <text class="ticker-tag-text">VIP会籍</text>
-          </view>
           <swiper
             vertical
             autoplay
@@ -60,6 +56,10 @@
             class="ticker-swiper"
           >
             <swiper-item v-for="(item, idx) in vipTickerItems" :key="idx" class="ticker-item">
+              <view class="ticker-left-tag">
+                <image class="ticker-crown-icon" :src="linearCrown" mode="aspectFit" />
+                <text class="ticker-tag-text">{{ item.tag }}</text>
+              </view>
               <text class="ticker-content">{{ item.text }}</text>
               <text class="ticker-hl" v-if="item.highlight">{{ item.highlight }}</text>
             </swiper-item>
@@ -275,12 +275,12 @@ const isRefreshing = ref<boolean>(false)
 const showNoticeModal = ref<boolean>(false)
 const showVideoModal = ref<boolean>(false)
 
-// VIP 会籍滚动横幅条目
+// VIP 会籍滚动横幅条目 (Tag跟随每屏内容联动上下滚动切换)
 const vipTickerItems = ref([
-  { text: '创専 · VIP 尊享会籍体系全新上线，全单专享', highlight: '8 ~ 95折' },
-  { text: '主流热荐金卡会员 ¥699，开卡立送', highlight: '¥700抵扣券' },
-  { text: '银卡出行首选仅需 ¥399，短途接送机首选，送', highlight: '¥400抵扣券' },
-  { text: '黑金卡年度名流尊享 8 折特权，赠送', highlight: '¥10,000券包' },
+  { tag: 'VIP会籍', text: '创専尊享体系上线 · 全单专享', highlight: '8 ~ 95折' },
+  { tag: '主流热荐', text: '金卡会员仅 ¥699 · 开卡立送', highlight: '¥700抵扣券' },
+  { tag: '银卡优选', text: '短途接送机首选 ¥399 · 赠送', highlight: '¥400抵扣券' },
+  { tag: '顶奢黑金', text: '年度名流专享 8 折特权 · 赠', highlight: '¥10,000券包' },
 ])
 
 const goToVipDetail = () => {
