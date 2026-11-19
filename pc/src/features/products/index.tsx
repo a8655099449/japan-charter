@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { Header } from '@/components/layout/header'
 import { Main } from '@/components/layout/main'
 import { ProfileDropdown } from '@/components/profile-dropdown'
@@ -10,13 +10,6 @@ import { Textarea } from '@/components/ui/textarea'
 import { Switch } from '@/components/ui/switch'
 import { Badge } from '@/components/ui/badge'
 import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card'
-import {
   Dialog,
   DialogContent,
   DialogDescription,
@@ -24,14 +17,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table'
+import { UnifiedTable, type UnifiedColumn } from '@/components/common'
 import {
   Select,
   SelectContent,
@@ -50,7 +36,6 @@ import {
   Plus,
   Trash2,
   Edit,
-  Search,
   CheckCircle2,
   AlertCircle,
   Car,
@@ -136,11 +121,6 @@ export function ProductsManagement() {
   useEffect(() => {
     loadData()
   }, [filterCategory, filterStatus])
-
-  const handleSearch = (e: React.FormEvent) => {
-    e.preventDefault()
-    loadData()
-  }
 
   const handleOpenModal = (prod?: any) => {
     setActiveFormTab('basic')
@@ -234,6 +214,175 @@ export function ProductsManagement() {
     }
   }
 
+  const filteredProducts = useMemo(() => {
+    if (!searchKeyword.trim()) return products
+    const kw = searchKeyword.trim().toLowerCase()
+    return products.filter((p) => {
+      const title = (p.title || '').toLowerCase()
+      const dep = (p.departureCity || '').toLowerCase()
+      const dest = (p.destinationCity || '').toLowerCase()
+      return title.includes(kw) || dep.includes(kw) || dest.includes(kw)
+    })
+  }, [products, searchKeyword])
+
+  const columns = useMemo<UnifiedColumn<any>[]>(
+    () => [
+      {
+        key: 'coverImage',
+        title: '封面',
+        width: 80,
+        render: (_val, prod) => (
+          <img
+            src={prod.coverImage}
+            alt={prod.title}
+            className="h-12 w-16 rounded object-cover border"
+          />
+        ),
+      },
+      {
+        key: 'info',
+        title: '线路信息',
+        className: 'max-w-xs',
+        render: (_val, prod) => (
+          <div>
+            <div className="font-semibold text-sm line-clamp-1">{prod.title}</div>
+            <div className="text-xs text-muted-foreground mt-0.5 line-clamp-1">
+              {prod.departureCity} ➔ {prod.destinationCity}
+            </div>
+          </div>
+        ),
+      },
+      {
+        key: 'serviceType',
+        title: '服务类型',
+        render: (_val, prod) => (
+          <Badge variant="outline" className="text-xs">
+            {prod.serviceType === 'day_charter' && '经典日租10h'}
+            {prod.serviceType === 'airport_transfer' && 'VIP接送机'}
+            {prod.serviceType === 'multi_day' && '多日深度游'}
+          </Badge>
+        ),
+      },
+      {
+        key: 'originalPrice',
+        title: '门市基准价',
+        render: (_val, prod) => (
+          <div>
+            <span className="font-semibold">¥ {Number(prod.originalPrice).toLocaleString()}</span>
+            <span className="text-[10px] text-muted-foreground block">/车起</span>
+          </div>
+        ),
+      },
+      {
+        key: 'isMemberDiscount',
+        title: '会员尊享特权',
+        render: (_val, prod) => {
+          if (prod.isMemberDiscount === false) {
+            return (
+              <Badge variant="secondary" className="text-muted-foreground text-[10px]">
+                不参与折扣
+              </Badge>
+            )
+          }
+          const orig = parseFloat(prod.originalPrice)
+          const blackCardPrice =
+            !isNaN(orig) && orig > 0
+              ? orig * 0.8 < 1
+                ? (orig * 0.8).toFixed(2)
+                : Math.round(orig * 0.8).toLocaleString()
+              : '-'
+          return (
+            <div className="space-y-0.5">
+              <div className="flex items-center gap-1.5">
+                <span className="font-bold text-primary text-xs font-mono">¥ {blackCardPrice}</span>
+                <Badge variant="outline" className="text-[10px] px-1 py-0 border-amber-500/40 text-amber-600 bg-amber-500/5 font-normal">
+                  最高 8 折
+                </Badge>
+              </div>
+              <span className="text-[10px] text-muted-foreground block">
+                按会员会籍 8 ~ 95 折
+              </span>
+            </div>
+          )
+        },
+      },
+      {
+        key: 'vehicleModels',
+        title: '适用车型',
+        className: 'text-xs max-w-[150px]',
+        render: (_val, prod) => (
+          <span className="line-clamp-1">{prod.vehicleModels?.join(', ')}</span>
+        ),
+      },
+      {
+        key: 'isHotRecommend',
+        title: '热推',
+        align: 'center',
+        render: (_val, prod) => (
+          <Switch
+            checked={prod.isHotRecommend}
+            onCheckedChange={() => handleToggleRecommend(prod.id)}
+          />
+        ),
+      },
+      {
+        key: 'status',
+        title: '上架状态',
+        render: (_val, prod) => (
+          <div className="flex items-center gap-2">
+            <Switch
+              checked={prod.status === 'active'}
+              onCheckedChange={() => handleToggleStatus(prod.id)}
+            />
+            <span className="text-xs">
+              {prod.status === 'active' ? (
+                <span className="text-green-600 font-medium">已上架</span>
+              ) : (
+                <span className="text-muted-foreground">已下架</span>
+              )}
+            </span>
+          </div>
+        ),
+      },
+      {
+        key: 'actions',
+        title: '操作',
+        align: 'right',
+        render: (_val, prod) => (
+          <div className="flex items-center justify-end space-x-1">
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-8 w-8"
+              onClick={() => handleOpenModal(prod)}
+            >
+              <Edit className="h-4 w-4" />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-8 w-8 text-destructive"
+              onClick={() => handleDeleteProduct(prod.id)}
+            >
+              <Trash2 className="h-4 w-4" />
+            </Button>
+          </div>
+        ),
+      },
+    ],
+    [categories, products]
+  )
+
+  const calcTierPrice = (rate: number) => {
+    const p = parseFloat(form.originalPrice)
+    if (isNaN(p) || p <= 0) return '-'
+    const val = p * rate
+    if (val < 1) {
+      return val.toFixed(2)
+    }
+    return Math.round(val).toLocaleString()
+  }
+
   return (
     <>
       <Header fixed>
@@ -264,183 +413,52 @@ export function ProductsManagement() {
           </div>
         )}
 
-        {/* 顶部过滤控制台 */}
-        <Card className="mb-6">
-          <CardContent className="p-4">
-            <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-              <form onSubmit={handleSearch} className="flex flex-1 items-center gap-2">
-                <div className="relative flex-1 max-w-sm">
-                  <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-                  <Input
-                    value={searchKeyword}
-                    onChange={(e) => setSearchKeyword(e.target.value)}
-                    placeholder="搜索线路标题、出发/目的地城市..."
-                    className="pl-8"
-                  />
-                </div>
-                <Button type="submit" variant="secondary" size="sm">
-                  搜索
-                </Button>
-              </form>
-
-              <div className="flex flex-wrap items-center gap-3">
-                <Select value={filterCategory} onValueChange={setFilterCategory}>
-                  <SelectTrigger className="w-[150px] h-9">
-                    <SelectValue placeholder="目的地分类" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">全部分类</SelectItem>
-                    {categories.map((c) => (
-                      <SelectItem key={c.id} value={c.code}>
-                        {c.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-
-                <Select value={filterStatus} onValueChange={setFilterStatus}>
-                  <SelectTrigger className="w-[120px] h-9">
-                    <SelectValue placeholder="上架状态" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">全部状态</SelectItem>
-                    <SelectItem value="active">已上架</SelectItem>
-                    <SelectItem value="draft">已下架/草稿</SelectItem>
-                  </SelectContent>
-                </Select>
-
-                <Button onClick={() => handleOpenModal()} disabled={loading} className="gap-1.5 h-9">
-                  <Plus className="h-4 w-4" />
-                  新增包车线路
-                </Button>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* 商品表格 */}
-        <Card>
-          <CardHeader className="py-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <CardTitle className="text-base font-semibold">包车线路商品货架</CardTitle>
-                <CardDescription>
-                  管理展示在移动端小程序首页的全部行程路线、基准价格、会员8.8折以及车辆规格。
-                </CardDescription>
-              </div>
-              <Badge variant="secondary">共 {products.length} 条线路</Badge>
-            </div>
-          </CardHeader>
-          <CardContent className="p-0">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead className="w-[80px]">封面</TableHead>
-                  <TableHead>线路信息</TableHead>
-                  <TableHead>服务类型</TableHead>
-                  <TableHead>门市基准价</TableHead>
-                  <TableHead>黑卡会员价 (8.8折)</TableHead>
-                  <TableHead>适用车型</TableHead>
-                  <TableHead>热推</TableHead>
-                  <TableHead>上架状态</TableHead>
-                  <TableHead className="text-right">操作</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {products.length === 0 ? (
-                  <TableRow>
-                    <TableCell colSpan={9} className="h-32 text-center text-muted-foreground">
-                      暂无包车线路商品，点击右上角立即新增
-                    </TableCell>
-                  </TableRow>
-                ) : (
-                  products.map((prod) => (
-                    <TableRow key={prod.id}>
-                      <TableCell>
-                        <img
-                          src={prod.coverImage}
-                          alt={prod.title}
-                          className="h-12 w-16 rounded object-cover border"
-                        />
-                      </TableCell>
-                      <TableCell className="max-w-xs">
-                        <div className="font-semibold text-sm line-clamp-1">{prod.title}</div>
-                        <div className="text-xs text-muted-foreground mt-0.5 line-clamp-1">
-                          {prod.departureCity} ➔ {prod.destinationCity}
-                        </div>
-                      </TableCell>
-                      <TableCell>
-                        <Badge variant="outline" className="text-xs">
-                          {prod.serviceType === 'day_charter' && '经典日租10h'}
-                          {prod.serviceType === 'airport_transfer' && 'VIP接送机'}
-                          {prod.serviceType === 'multi_day' && '多日深度游'}
-                        </Badge>
-                      </TableCell>
-                      <TableCell>
-                        <span className="font-semibold">
-                          ¥ {prod.originalPrice.toLocaleString()}
-                        </span>
-                        <span className="text-[10px] text-muted-foreground block">/车起</span>
-                      </TableCell>
-                      <TableCell>
-                        <div className="flex items-center gap-1.5">
-                          <span className="font-bold text-primary">
-                            ¥ {prod.memberPrice.toLocaleString()}
-                          </span>
-                          <Badge variant="secondary" className="text-[10px] px-1 py-0 bg-primary/10 text-primary">
-                            {prod.discountRate ? `${(Number(prod.discountRate) * 10).toFixed(1)}折` : '8.8折'}
-                          </Badge>
-                        </div>
-                      </TableCell>
-                      <TableCell className="text-xs max-w-[150px]">
-                        <span className="line-clamp-1">{prod.vehicleModels?.join(', ')}</span>
-                      </TableCell>
-                      <TableCell>
-                        <Switch
-                          checked={prod.isHotRecommend}
-                          onCheckedChange={() => handleToggleRecommend(prod.id)}
-                        />
-                      </TableCell>
-                      <TableCell>
-                        <div className="flex items-center gap-2">
-                          <Switch
-                            checked={prod.status === 'active'}
-                            onCheckedChange={() => handleToggleStatus(prod.id)}
-                          />
-                          <span className="text-xs">
-                            {prod.status === 'active' ? (
-                              <span className="text-green-600 font-medium">已上架</span>
-                            ) : (
-                              <span className="text-muted-foreground">已下架</span>
-                            )}
-                          </span>
-                        </div>
-                      </TableCell>
-                      <TableCell className="text-right space-x-1">
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="h-8 w-8"
-                          onClick={() => handleOpenModal(prod)}
-                        >
-                          <Edit className="h-4 w-4" />
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="h-8 w-8 text-destructive"
-                          onClick={() => handleDeleteProduct(prod.id)}
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </Button>
-                      </TableCell>
-                    </TableRow>
-                  ))
-                )}
-              </TableBody>
-            </Table>
-          </CardContent>
-        </Card>
+        <UnifiedTable
+          title="包车线路商品货架"
+          description="管理展示在移动端小程序首页的全部行程路线、基准价格、会员8.8折以及车辆规格。"
+          badge={<Badge variant="secondary">共 {filteredProducts.length} 条线路</Badge>}
+          search={{
+            value: searchKeyword,
+            onChange: setSearchKeyword,
+            placeholder: '搜索线路标题、出发/目的地城市...',
+          }}
+          filters={[
+            {
+              id: 'category',
+              placeholder: '目的地分类',
+              value: filterCategory,
+              options: [
+                { label: '全部分类', value: 'all' },
+                ...categories.map((c) => ({ label: c.name, value: c.code })),
+              ],
+              onChange: setFilterCategory,
+              widthClass: 'w-[150px]',
+            },
+            {
+              id: 'status',
+              placeholder: '上架状态',
+              value: filterStatus,
+              options: [
+                { label: '全部状态', value: 'all' },
+                { label: '已上架', value: 'active' },
+                { label: '已下架/草稿', value: 'draft' },
+              ],
+              onChange: setFilterStatus,
+              widthClass: 'w-[120px]',
+            },
+          ]}
+          extraActions={
+            <Button onClick={() => handleOpenModal()} disabled={loading} className="gap-1.5 h-9">
+              <Plus className="h-4 w-4" />
+              新增包车线路
+            </Button>
+          }
+          columns={columns}
+          data={filteredProducts}
+          loading={loading}
+          emptyText="暂无包车线路商品"
+          emptyDescription="点击右上角「新增包车线路」立即上架自营线路"
+        />
 
         {/* 新增/编辑商品大弹窗 */}
         <Dialog open={isModalOpen} onOpenChange={setIsModalOpen}>
@@ -570,7 +588,7 @@ export function ProductsManagement() {
                 </div>
               </TabsContent>
 
-              {/* Tab 2: 价格与会员特权 (全部统一按人民币结算，移除币种切换，防止文字折行) */}
+              {/* Tab 2: 价格与会员特权 (统一按人民币结算，直接关联全局会员会籍折扣) */}
               <TabsContent value="pricing" className="space-y-4 pt-3">
                 <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-2">
@@ -580,46 +598,76 @@ export function ProductsManagement() {
                     </label>
                     <Input
                       type="number"
+                      step="0.01"
                       value={form.originalPrice}
                       onChange={(e) => setForm({ ...form, originalPrice: e.target.value })}
                       placeholder="请输入线路价格 (元)"
                     />
                   </div>
-                  <div className="space-y-2">
-                    <label className="text-xs font-semibold whitespace-nowrap block">
-                      会员折扣率 (如 0.88 为 8.8折)
-                    </label>
-                    <Input
-                      type="number"
-                      step="0.01"
-                      value={form.discountRate}
-                      onChange={(e) => setForm({ ...form, discountRate: e.target.value })}
-                      placeholder="0.88"
-                    />
+                  <div className="space-y-2 flex flex-col justify-end">
+                    <div className="flex items-center justify-between border rounded-md px-3 py-2 bg-muted/10 h-9">
+                      <label htmlFor="mem-disc-sw" className="text-xs font-medium cursor-pointer">
+                        参与会员会籍折扣特权
+                      </label>
+                      <Switch
+                        checked={form.isMemberDiscount}
+                        onCheckedChange={(val) => setForm({ ...form, isMemberDiscount: val })}
+                        id="mem-disc-sw"
+                      />
+                    </div>
                   </div>
                 </div>
 
-                {/* 会员价自动联动计算展示 (统一人民币) */}
-                <div className="rounded-lg border bg-muted/30 p-3.5 flex items-center justify-between">
-                  <div>
-                    <span className="text-xs font-medium text-muted-foreground block">
-                      黑卡会员预计专享价 (自动计算)
-                    </span>
-                    <span className="text-lg font-bold text-primary">
-                      ¥ {form.originalPrice && form.discountRate ? Math.round(Number(form.originalPrice) * Number(form.discountRate)).toLocaleString() : '0'} 元
-                    </span>
+                {/* 会员等级折扣联动与试算阶梯展示 */}
+                {form.isMemberDiscount ? (
+                  <div className="rounded-lg border bg-muted/20 p-4 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
+                        <Tag className="h-3.5 w-3.5 text-amber-500" />
+                        <span>全局会员会籍特权联动 (直接计算会员折扣)</span>
+                      </div>
+                      <Badge variant="outline" className="text-[10px] font-normal border-amber-500/30 text-amber-600 bg-amber-500/5">
+                        全单 8 ~ 95 折 · 下单按会籍动态抵扣
+                      </Badge>
+                    </div>
+
+                    <p className="text-[11px] text-muted-foreground leading-relaxed">
+                      本线路商品开启特权后，直接遵从系统全局会员阶梯折扣。用户下单预订时，系统将根据其个人会员钱包等级（银卡/金卡/钻卡/黑金卡）自动抵扣对应金额，无需单独配置固定折扣率。
+                    </p>
+
+                    {/* 四大会籍等级实时折后价试算 (防止低价/小数被抹零) */}
+                    <div className="grid grid-cols-4 gap-2 pt-1">
+                      <div className="rounded-md border bg-background p-2 text-center">
+                        <div className="text-[10px] text-muted-foreground">银卡 VIP (95折)</div>
+                        <div className="text-xs font-mono font-bold text-foreground mt-0.5">
+                          ¥ {calcTierPrice(0.95)}
+                        </div>
+                      </div>
+                      <div className="rounded-md border bg-background p-2 text-center">
+                        <div className="text-[10px] text-muted-foreground">金卡 VIP (9折)</div>
+                        <div className="text-xs font-mono font-bold text-foreground mt-0.5">
+                          ¥ {calcTierPrice(0.90)}
+                        </div>
+                      </div>
+                      <div className="rounded-md border bg-background p-2 text-center">
+                        <div className="text-[10px] text-muted-foreground">钻卡 VIP (85折)</div>
+                        <div className="text-xs font-mono font-bold text-foreground mt-0.5">
+                          ¥ {calcTierPrice(0.85)}
+                        </div>
+                      </div>
+                      <div className="rounded-md border border-amber-500/40 bg-amber-500/10 p-2 text-center">
+                        <div className="text-[10px] text-amber-700 dark:text-amber-300 font-semibold">黑金卡 VIP (8折)</div>
+                        <div className="text-xs font-mono font-bold text-amber-600 mt-0.5">
+                          ¥ {calcTierPrice(0.80)}
+                        </div>
+                      </div>
+                    </div>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <Switch
-                      checked={form.isMemberDiscount}
-                      onCheckedChange={(val) => setForm({ ...form, isMemberDiscount: val })}
-                      id="mem-disc-sw"
-                    />
-                    <label htmlFor="mem-disc-sw" className="text-xs font-semibold cursor-pointer">
-                      开启会员折扣特权
-                    </label>
+                ) : (
+                  <div className="rounded-lg border border-dashed p-3 text-center text-xs text-muted-foreground bg-muted/10">
+                    本商品已关闭会员折扣特权，所有会员均按基准门市原价支付。
                   </div>
-                </div>
+                )}
 
                 <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-2">

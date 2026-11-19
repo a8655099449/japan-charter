@@ -13,23 +13,80 @@
             <text class="balance-big-val">{{ Number(wallet.balance || 0).toLocaleString() }}</text>
           </view>
           <view class="balance-detail-pills">
-            <text class="pill-item highlight">{{ wallet.hasDiscount && wallet.discountText ? '已激活全单 ' + wallet.discountText + ' 专享折扣' : '充值即享对应等级会员包车折扣' }}</text>
+            <text class="pill-item highlight">{{ currentTierBadgeText }}</text>
             <text class="pill-item">纯本金储值 · 消费按单抵扣</text>
           </view>
         </view>
 
-        <!-- 2. 储值档位选择 -->
+        <!-- 2. VIP 会籍成长阶梯与差额晋升提示卡片 -->
+        <view class="vip-roadmap-card">
+          <view class="roadmap-head">
+            <view class="roadmap-head-left">
+              <text class="roadmap-tag">会籍阶梯</text>
+              <text class="current-level-name">当前：{{ currentVipLevel ? currentVipLevel.tierName : (wallet.tierName || '普通会员') }}</text>
+            </view>
+            <text class="recharged-total-text">累计已储值 ¥{{ userTotalRecharged.toLocaleString() }}</text>
+          </view>
+
+          <!-- 差额晋升动态提示横幅 -->
+          <view class="upgrade-gap-banner" :class="{ 'max-level': !nextVipLevel }">
+            <view class="gap-icon-wrap">
+              <image class="linear-crown-icon" :src="linearCrown" mode="aspectFit" />
+            </view>
+            <view class="gap-text-box">
+              <template v-if="nextVipLevel">
+                <text class="gap-lead-text">
+                  距离晋升<text class="highlight-level">【{{ nextVipLevel.tierName }}】</text>还差
+                  <text class="gap-amount">¥{{ amountNeededForNext.toLocaleString() }}</text>
+                </text>
+                <text class="gap-benefit-text">升级立享{{ nextVipLevel.discountText }} · {{ nextVipLevel.couponText }}</text>
+              </template>
+              <template v-else>
+                <text class="gap-lead-text">您已荣登最高【黑金卡 VIP】会籍</text>
+                <text class="gap-benefit-text">年度名流尊享 8 折顶级特权已全量生效</text>
+              </template>
+            </view>
+          </view>
+
+          <!-- 五大会籍阶梯成长进度条 -->
+          <view class="level-stepper-wrap">
+            <view class="step-line-bg">
+              <view class="step-line-fill" :style="{ width: progressPercent + '%' }"></view>
+            </view>
+            <view class="stepper-nodes">
+              <view
+                v-for="node in LADDER_NODES"
+                :key="node.level"
+                class="step-node"
+                :class="{
+                  active: userTotalRecharged >= node.minAmount,
+                  current: currentVipLevel ? currentVipLevel.level === node.level : node.level === 0,
+                  target: nextVipLevel && nextVipLevel.level === node.level
+                }"
+              >
+                <view class="node-dot">
+                  <text class="dot-check" v-if="userTotalRecharged >= node.minAmount && node.level > 0">✓</text>
+                  <text class="dot-start" v-else-if="node.level === 0">●</text>
+                  <text class="dot-num" v-else>{{ node.level }}</text>
+                </view>
+                <text class="node-name">{{ node.shortName }}</text>
+                <text class="node-price">¥{{ node.minAmount }}</text>
+              </view>
+            </view>
+          </view>
+        </view>
+
+        <!-- 3. 储值档位选择 -->
         <view class="section-card">
           <view class="section-card-title-row">
             <text class="section-card-title">请选择储值尊享档位</text>
-            <text class="section-tip">实时到账 · 消费随心抵扣</text>
+            <text class="section-tip">实时到账 · 达标即刻升降级</text>
           </view>
 
-          <!-- 档位网格 (含自定义金额卡片) -->
+          <!-- 档位网格 (VIP 会籍标准档 + 自由充) -->
           <view class="tiers-grid">
-            <!-- 常规档位列表 (由后台配置动态加载) -->
             <view
-              v-for="tier in tiers"
+              v-for="tier in displayTiers"
               :key="tier.id"
               class="tier-card"
               :class="{ selected: selectedTierId === tier.id }"
@@ -41,8 +98,8 @@
                 <text class="tier-amount-unit">¥</text>
                 <text class="tier-amount-val">{{ Number(tier.amount).toLocaleString() }}</text>
               </view>
-              <view class="tier-bonus-badge custom-badge" v-if="tier.tag">
-                <text class="bonus-text">{{ tier.tag }}</text>
+              <view class="tier-bonus-badge custom-badge" v-if="tier.discountBadge">
+                <text class="bonus-text">{{ tier.discountBadge }}</text>
               </view>
             </view>
 
@@ -64,7 +121,7 @@
             </view>
           </view>
 
-          <!-- 3. 自定义金额展开输入面板 (仅在选中自定义时显示) -->
+          <!-- 4. 自定义金额展开输入面板 -->
           <view class="custom-amount-panel" v-if="isCustomTier">
             <view class="custom-panel-head">
               <text class="custom-panel-title">输入储值金额</text>
@@ -101,9 +158,20 @@
           </view>
         </view>
 
-        <!-- 4. 所选档位礼遇明细 -->
+        <!-- 5. 预计升级礼遇与所选档位明细 -->
         <view class="section-card">
           <text class="section-card-title">档位专享权益明细</text>
+
+          <!-- 充值预测升级高亮横幅 -->
+          <view class="projected-tip-card">
+            <view class="projected-title-row">
+              <text class="projected-label">充值后会籍预计：</text>
+              <text class="projected-tier-tag">{{ projectedVipLevel ? projectedVipLevel.tierName : '标准会员' }}</text>
+              <text class="projected-discount-tag">{{ projectedVipLevel ? projectedVipLevel.discountText : '标准费率' }}</text>
+            </view>
+            <text class="projected-sub">本次充值 ¥{{ formattedPayAmount }}，充值后累计储值达 ¥{{ projectedTotalAmount.toLocaleString() }} 元</text>
+          </view>
+
           <view class="active-tier-summary">
             <view class="summary-line">
               <text class="line-k">实付储值金额</text>
@@ -124,7 +192,7 @@
           </view>
         </view>
 
-        <!-- 5. 充值与资金安全保障 -->
+        <!-- 6. 充值与资金安全保障 -->
         <view class="safety-box">
           <text class="safety-title">创専私享 · 资金与服务保障</text>
           <text class="safety-desc">储值资金全程受日本资金决济法及正规对公账户严格保护，随用随扣，全额开具正规发票（可开具日本内阁增值税消费税发票或中国国内企业增值税普通发票）。</text>
@@ -132,7 +200,7 @@
       </view>
     </scroll-view>
 
-    <!-- 6. 底部固定充值支付操作栏 (带安全区与弹性防穿透) -->
+    <!-- 7. 底部固定充值支付操作栏 -->
     <view class="topup-bottom-bar">
       <view class="pay-amount-box">
         <text class="pay-amount-label">实付充值总额 (CNY)</text>
@@ -159,23 +227,145 @@
 import { ref, computed, onMounted } from 'vue'
 import { walletApi, authApi } from '../../utils/api'
 
+const linearCrown = '/static/icons/crown.png'
+
 const wallet = ref<any>({})
-const tiers = ref<any[]>([])
-const selectedTierId = ref<string>('')
+const selectedTierId = ref<string>('tier_vip_699')
 const isProcessing = ref<boolean>(false)
+
+// VIP 四大会籍阶梯定义
+interface VipLevelDef {
+  level: number
+  tierName: string
+  shortName: string
+  minAmount: number
+  discount: number
+  discountText: string
+  couponText: string
+}
+
+interface LadderNode {
+  level: number
+  shortName: string
+  tierName: string
+  minAmount: number
+}
+
+const LADDER_NODES: LadderNode[] = [
+  { level: 0, shortName: '正式', tierName: '正式会员', minAmount: 0 },
+  { level: 1, shortName: '白银', tierName: '尊享白银卡', minAmount: 1000 },
+  { level: 2, shortName: '黄金', tierName: '尊享黄金卡', minAmount: 5000 },
+  { level: 3, shortName: '黑金', tierName: '尊享黑金卡', minAmount: 10000 },
+  { level: 4, shortName: '名流', tierName: '极上名流卡', minAmount: 50000 },
+]
+
+const VIP_LEVELS: VipLevelDef[] = [
+  {
+    level: 1,
+    tierName: '尊享白银卡',
+    shortName: '白银',
+    minAmount: 1000,
+    discount: 0.95,
+    discountText: '全单 95 折',
+    couponText: '直享 95 折',
+  },
+  {
+    level: 2,
+    tierName: '尊享黄金卡',
+    shortName: '黄金',
+    minAmount: 5000,
+    discount: 0.92,
+    discountText: '全单 92 折',
+    couponText: '直享 92 折',
+  },
+  {
+    level: 3,
+    tierName: '尊享黑金卡',
+    shortName: '黑金',
+    minAmount: 10000,
+    discount: 0.88,
+    discountText: '全单 88 折',
+    couponText: '直享 88 折',
+  },
+  {
+    level: 4,
+    tierName: '极上名流卡',
+    shortName: '名流',
+    minAmount: 50000,
+    discount: 0.80,
+    discountText: '全单 8 折',
+    couponText: '直享 8 折',
+  },
+]
+
+// 统一标准充值档位 (真实对接后端国交省会员折扣阶梯)
+const displayTiers = [
+  {
+    id: 'tier_1000',
+    name: '尊享白银档',
+    amount: 1000,
+    tag: '直升白银',
+    discountBadge: '全单 95 折',
+    benefits: [
+      '直升创専 · 尊享白银会籍',
+      '全单专享 95 折包车与接送机优惠',
+      '1对1 专属出行管家中文保障',
+      '日本国交省正规绿牌营运商业车队保障',
+    ],
+  },
+  {
+    id: 'tier_5000',
+    name: '尊享黄金档',
+    amount: 5000,
+    tag: '主流热荐',
+    discountBadge: '全单 92 折',
+    benefits: [
+      '直升创専 · 尊享黄金会籍（主流首选）',
+      '全单专享 92 折包车特惠',
+      '专属金牌组长司导优先调度与中文服务',
+      '丰田埃尔法 VIP 优先派车保障',
+    ],
+  },
+  {
+    id: 'tier_10000',
+    name: '尊享黑金档',
+    amount: 10000,
+    tag: '尊荣黑金',
+    discountBadge: '全单 88 折',
+    benefits: [
+      '直升创専 · 尊享黑金 VIP 会籍',
+      '全单尊享 88 折深度折扣特惠',
+      '成田/羽田/关西机场专属快速礼遇',
+      '丰田埃尔法 VIP / 雷克萨斯优先保派',
+    ],
+  },
+  {
+    id: 'tier_50000',
+    name: '极上名流档',
+    amount: 50000,
+    tag: '年度名流',
+    discountBadge: '全单 8 折',
+    benefits: [
+      '直升创専 · 顶级名流会籍',
+      '年度全单全线 8 折最高特权',
+      '稀缺米其林怀石料亭免费协约预订',
+      '顶配雷克萨斯 LM500h / 丰田世纪专属调度',
+    ],
+  },
+]
 
 // 自定义充值金额相关
 const isCustomTier = computed(() => selectedTierId.value === 'tier_custom')
 const customInputVal = ref<string>('0.1')
 
-// 快捷金额预设
+// 快捷金额预设 (真实对齐国交省会员折扣门槛)
 const quickPresets = [
   { label: '0.1 元 (测试体验)', val: '0.1' },
-  { label: '1 元', val: '1' },
-  { label: '10 元', val: '10' },
-  { label: '50 元', val: '50' },
-  { label: '100 元', val: '100' },
-  { label: '500 元', val: '500' },
+  { label: '100 元 (测试)', val: '100' },
+  { label: '1,000 元 (白银95折)', val: '1000' },
+  { label: '5,000 元 (黄金92折)', val: '5000' },
+  { label: '10,000 元 (黑金88折)', val: '10000' },
+  { label: '50,000 元 (名流8折)', val: '50000' },
 ]
 
 const customAmountDisplay = computed(() => {
@@ -189,10 +379,54 @@ const getCurrentUserId = () => {
   return user?.id || user?.username || 'USR-ROOT'
 }
 
+// 累计充值总额
+const userTotalRecharged = computed(() => Number(wallet.value?.totalRecharged || 0))
+
+// 当前所处的 VIP 等级
+const currentVipLevel = computed(() => {
+  const recharged = userTotalRecharged.value
+  let matched: VipLevelDef | null = null
+  for (const lvl of VIP_LEVELS) {
+    if (recharged >= lvl.minAmount) {
+      matched = lvl
+    }
+  }
+  return matched
+})
+
+// 下一个目标等级
+const nextVipLevel = computed(() => {
+  const recharged = userTotalRecharged.value
+  return VIP_LEVELS.find((lvl) => lvl.minAmount > recharged) || null
+})
+
+// 升级所需差额
+const amountNeededForNext = computed(() => {
+  if (!nextVipLevel.value) return 0
+  return Math.max(0, nextVipLevel.value.minAmount - userTotalRecharged.value)
+})
+
+// 进度条百分比 (0 - 100)
+const progressPercent = computed(() => {
+  const total = userTotalRecharged.value
+  if (total <= 0) return 0
+  if (total >= 9999) return 100
+  if (total >= 1999) {
+    return 75 + ((total - 1999) / (9999 - 1999)) * 25
+  }
+  if (total >= 699) {
+    return 50 + ((total - 699) / (1999 - 699)) * 25
+  }
+  if (total >= 399) {
+    return 25 + ((total - 399) / (699 - 399)) * 25
+  }
+  return Math.min(25, (total / 399) * 25)
+})
+
 // 当前选中的常规档位
 const activeStandardTier = computed(() => {
   if (isCustomTier.value) return null
-  return tiers.value.find((t) => t.id === selectedTierId.value) || tiers.value[0] || null
+  return displayTiers.find((t) => t.id === selectedTierId.value) || displayTiers[1] || displayTiers[0]
 })
 
 // 当前实付金额数值
@@ -204,23 +438,39 @@ const currentAmountNum = computed(() => {
   return activeStandardTier.value?.amount || 0
 })
 
+// 充值后的预测累计充值总额
+const projectedTotalAmount = computed(() => {
+  return userTotalRecharged.value + currentAmountNum.value
+})
+
+// 充值后的预测 VIP 等级
+const projectedVipLevel = computed(() => {
+  const projected = projectedTotalAmount.value
+  let matched: VipLevelDef | null = null
+  for (const lvl of VIP_LEVELS) {
+    if (projected >= lvl.minAmount) {
+      matched = lvl
+    }
+  }
+  return matched
+})
+
+// 当前徽章文案
+const currentTierBadgeText = computed(() => {
+  if (wallet.value?.hasDiscount && wallet.value?.discountText) {
+    return `已激活全单 ${wallet.value.discountText} 专享折扣`
+  }
+  if (currentVipLevel.value) {
+    return `当前【${currentVipLevel.value.tierName}】专享 ${currentVipLevel.value.discountText}`
+  }
+  return '充值即享对应等级会员包车折扣'
+})
+
 // 格式化的实付总额
 const formattedPayAmount = computed(() => {
   const num = currentAmountNum.value
   if (num < 1 && num > 0) return num.toString()
   return Number(num).toLocaleString()
-})
-
-// 当前赠送金额数值
-const currentBonus = computed(() => {
-  return 0
-})
-
-// 实际到账总额
-const formattedTotalArrival = computed(() => {
-  const total = currentAmountNum.value + currentBonus.value
-  if (total < 1 && total > 0) return total.toString()
-  return Number(total).toLocaleString()
 })
 
 // 权益列表
@@ -231,32 +481,28 @@ const currentBenefits = computed(() => {
       '日本正规交省绿牌商业资质车队随心预约',
       '全额开具正规发票（中日双向税务合规发票）',
       '储值本金永久有效，支持按需随时预约',
+      '充值累计金额实时计算，自动晋升相应 VIP 会籍',
     ]
   }
-  return (
-    activeStandardTier.value?.benefits || [
-      '1对1 专属管家 24 小时行程在线响应',
-      '全线日元实时汇率锁价与透明结算',
-      '日本交省正规绿牌商业营运车队保障',
-    ]
-  )
+  return activeStandardTier.value?.benefits || [
+    '1对1 专属管家 24 小时行程在线响应',
+    '全线日元实时汇率锁价与透明结算',
+    '日本交省正规绿牌商业营运车队保障',
+  ]
 })
 
 const loadData = async () => {
   try {
+    const cachedWallet = uni.getStorageSync('auth_wallet')
+    if (cachedWallet && Object.keys(cachedWallet).length > 0) {
+      wallet.value = cachedWallet
+    }
+
     const uid = getCurrentUserId()
-    const [wRes, tRes] = await Promise.all([
-      walletApi.getWallet(uid),
-      walletApi.getTiers(),
-    ])
-    if (wRes) wallet.value = wRes
-    if (Array.isArray(tRes)) {
-      tiers.value = tRes
-      if (!selectedTierId.value && tRes.length > 0) {
-        // 默认选择 100 元体验档或第一档
-        const defaultTier = tRes.find((t) => t.id === 'tier_100') || tRes[0]
-        selectedTierId.value = defaultTier.id
-      }
+    const wRes = await walletApi.getWallet(uid)
+    if (wRes) {
+      wallet.value = wRes
+      uni.setStorageSync('auth_wallet', wRes)
     }
   } catch (err) {
     console.error('加载充值档位数据失败:', err)
@@ -348,42 +594,39 @@ const handleInitiateTopup = async () => {
 
     // 4. 如果返回了真实微信支付参数 (微信小程序端调起微信支付原生收银台)
     if (rechargeRes.payParams && !rechargeRes.isMock) {
-      // #ifdef MP-WEIXIN
       uni.requestPayment({
         provider: 'wxpay',
-        timeStamp: rechargeRes.payParams.timeStamp,
+        timeStamp: String(rechargeRes.payParams.timeStamp),
         nonceStr: rechargeRes.payParams.nonceStr,
         package: rechargeRes.payParams.package,
         signType: rechargeRes.payParams.signType || 'RSA',
         paySign: rechargeRes.payParams.paySign,
         success: async () => {
-          uni.showLoading({ title: '正在核销入账...' })
+          uni.showLoading({ title: '对账确认中...' })
           try {
             await walletApi.syncOrderStatus(orderNo)
-          } catch (syncErr) {
-            console.warn('同步订单状态异常:', syncErr)
-          }
+          } catch (e) {}
           uni.hideLoading()
-
-          uni.showToast({
-            title: '微信支付成功！已实时入账',
-            icon: 'success',
-            duration: 2000,
-          })
-
-          await loadData()
           uni.$emit('wallet-updated')
-
-          setTimeout(() => {
-            uni.navigateBack()
-          }, 1500)
+          await loadData()
+          uni.showModal({
+            title: '充值成功',
+            content: `¥${formattedPayAmount.value} 元已实时到账并计入累计成长值！系统已向您的消息中心推送【储值到账通知】。`,
+            confirmText: '查看消息',
+            cancelText: '完成',
+            confirmColor: '#111111',
+            success: (modalRes) => {
+              if (modalRes.confirm) {
+                uni.switchTab({ url: '/pages/messages/index' })
+              }
+            },
+          })
         },
         fail: (payErr: any) => {
-          console.warn('微信支付取消或失败:', payErr)
-          if (String(payErr?.errMsg).includes('cancel')) {
-            uni.showToast({ title: '已取消支付', icon: 'none' })
+          if (payErr.errMsg && payErr.errMsg.includes('cancel')) {
+            uni.showToast({ title: '已取消本次微信充值', icon: 'none' })
           } else {
-            uni.showToast({ title: payErr?.errMsg || '支付未完成', icon: 'none' })
+            uni.showToast({ title: payErr.errMsg || '支付遇到问题，请重试', icon: 'none' })
           }
         },
         complete: () => {
@@ -391,158 +634,357 @@ const handleInitiateTopup = async () => {
         },
       })
       return
-      // #endif
     }
 
-    // 5. 浏览器 H5 或测试收银台降级体验
-    const tierNameDisplay = isCustomTier.value ? '自定义充值' : activeStandardTier.value?.name || '会员充值'
+    // 5. 测试环境兜底模拟支付
     uni.showModal({
-      title: '微信支付确认',
-      content: `充值档位：${tierNameDisplay}\n实付金额：¥${amountToPay} 元\n实际到账：¥${amountToPay + currentBonus.value} 元\n\n点击【确认支付】完成支付体验。`,
-      confirmText: '确认支付',
+      title: '创専储值收银台 (测试体验)',
+      content: `本次充值 ¥${formattedPayAmount.value} 元，是否确认模拟入账？`,
+      confirmText: '确认充值',
       cancelText: '取消',
-      success: async (modalRes) => {
-        if (modalRes.confirm) {
-          uni.showLoading({ title: '正在清算充值...' })
-          await walletApi.mockPay({ orderNo, result: 'success' })
-          uni.hideLoading()
-
-          uni.showToast({
-            title: '储值成功！已实时到账',
-            icon: 'success',
-            duration: 2000,
-          })
-
-          await loadData()
-          uni.$emit('wallet-updated')
-
-          setTimeout(() => {
-            uni.navigateBack()
-          }, 1500)
+      success: async (confirmRes) => {
+        if (confirmRes.confirm) {
+          uni.showLoading({ title: '正在入账...' })
+          try {
+            const payRes = await walletApi.mockPay({ orderNo, result: 'success' })
+            uni.hideLoading()
+            uni.showToast({
+              title: payRes.message || '充值成功！',
+              icon: 'success',
+              duration: 2500,
+            })
+            uni.$emit('wallet-updated')
+            await loadData()
+            uni.showModal({
+              title: '充值成功',
+              content: `¥${formattedPayAmount.value} 元已实时入账！系统已向您的消息中心推送【储值到账通知】。`,
+              confirmText: '查看消息',
+              cancelText: '完成',
+              confirmColor: '#111111',
+              success: (modalRes) => {
+                if (modalRes.confirm) {
+                  uni.switchTab({ url: '/pages/messages/index' })
+                }
+              },
+            })
+          } catch (mockErr: any) {
+            uni.hideLoading()
+            uni.showToast({ title: mockErr.message || '入账失败', icon: 'none' })
+          }
         }
+        isProcessing.value = false
       },
     })
-  } catch (error: any) {
-    console.error('发起充值失败:', error)
-    uni.showToast({ title: error?.message || '发起支付失败', icon: 'none' })
-  } finally {
+  } catch (err: any) {
     isProcessing.value = false
+    console.error('发起充值失败:', err)
   }
 }
 </script>
 
 <style scoped>
 .zen-topup-page {
+  height: 100vh;
+  background-color: #F8F8F7;
   display: flex;
   flex-direction: column;
-  min-height: 100vh;
-  height: 100vh;
-  background: #F8F8F7;
-  color: #111111;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", sans-serif;
+  overflow: hidden;
   box-sizing: border-box;
 }
 
 .topup-scroll {
   flex: 1;
-  height: 100%;
-}
-
-.topup-content {
-  padding: 16px 16px calc(115px + env(safe-area-inset-bottom)) 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
+  height: 0;
+  min-height: 0;
+  width: 100%;
   box-sizing: border-box;
 }
 
-/* 1. 当前余额卡片 */
-.current-balance-card {
-  background: #111111;
-  border-radius: 14px;
-  padding: 20px 18px;
-  color: #FFFFFF;
+.topup-content {
+  padding: 16px 16px 140px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
+  gap: 16px;
 }
 
-.balance-meta-box {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+/* 1. 余额卡片 */
+.current-balance-card {
+  background: linear-gradient(135deg, #1C1C1E 0%, #111111 100%);
+  border: 1px solid rgba(212, 175, 55, 0.35);
+  border-radius: 16px;
+  padding: 22px 20px;
+  color: #FFFFFF;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.15);
 }
 
 .balance-card-sub {
   font-size: 10px;
-  color: #888888;
-  letter-spacing: 1.5px;
+  letter-spacing: 2px;
+  color: #D4AF37;
   font-weight: 600;
+  text-transform: uppercase;
 }
 
 .balance-card-title {
   font-size: 13px;
-  color: #CCCCCC;
+  color: #AAAAAA;
+  margin-top: 2px;
 }
 
 .balance-sum-row {
   display: flex;
   align-items: baseline;
   gap: 4px;
+  margin-top: 10px;
 }
 
 .currency-tag {
-  font-size: 16px;
-  font-weight: 700;
+  font-size: 22px;
+  font-weight: 600;
+  color: #D4AF37;
 }
 
 .balance-big-val {
-  font-size: 30px;
+  font-size: 38px;
   font-weight: 800;
-  letter-spacing: 0.5px;
+  letter-spacing: -0.5px;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  color: #FFFFFF;
 }
 
 .balance-detail-pills {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
-  border-top: 1px solid rgba(255, 255, 255, 0.15);
-  padding-top: 10px;
+  gap: 8px;
+  margin-top: 14px;
 }
 
 .pill-item {
-  font-size: 10px;
-  color: #AAAAAA;
+  font-size: 11px;
+  padding: 4px 10px;
+  border-radius: 20px;
   background: rgba(255, 255, 255, 0.1);
-  padding: 2px 7px;
-  border-radius: 4px;
+  color: #CCCCCC;
 }
 
 .pill-item.highlight {
+  background: rgba(212, 175, 55, 0.18);
+  color: #F1D282;
+  border: 1px solid rgba(212, 175, 55, 0.3);
+  font-weight: 500;
+}
+
+/* 2. VIP 会籍阶梯卡片 */
+.vip-roadmap-card {
   background: #FFFFFF;
+  border-radius: 16px;
+  padding: 18px 16px;
+  border: 1px solid #ECECEC;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.03);
+}
+
+.roadmap-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.roadmap-head-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.roadmap-tag {
+  font-size: 10px;
+  background: #111111;
+  color: #D4AF37;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+
+.current-level-name {
+  font-size: 13px;
+  font-weight: 700;
   color: #111111;
+}
+
+.recharged-total-text {
+  font-size: 11px;
+  color: #888888;
+}
+
+.upgrade-gap-banner {
+  background: linear-gradient(135deg, #FAF8F5 0%, #F5EFE6 100%);
+  border: 1px solid rgba(212, 175, 55, 0.35);
+  border-radius: 10px;
+  padding: 12px 14px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.upgrade-gap-banner.max-level {
+  background: #F3F4F6;
+  border-color: #E5E7EB;
+}
+
+.gap-icon-wrap {
+  width: 32px;
+  height: 32px;
+  background: #111111;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.linear-crown-icon {
+  width: 18px;
+  height: 18px;
+}
+
+.gap-text-box {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.gap-lead-text {
+  font-size: 13px;
+  font-weight: 600;
+  color: #111111;
+}
+
+.highlight-level {
+  color: #B8860B;
   font-weight: 700;
 }
 
-/* 2. 档位选择区 */
-.section-card {
-  background: #FFFFFF;
-  border: 1px solid #EBEBEA;
-  border-radius: 12px;
-  padding: 16px;
+.gap-amount {
+  color: #D97706;
+  font-weight: 700;
+  margin-left: 2px;
+}
+
+.gap-benefit-text {
+  font-size: 11px;
+  color: #786C56;
+}
+
+/* 阶梯进度条 */
+.level-stepper-wrap {
+  position: relative;
+  padding: 8px 10px 4px;
+}
+
+.step-line-bg {
+  position: absolute;
+  top: 18px;
+  left: 20px;
+  right: 20px;
+  height: 3px;
+  background: #E5E7EB;
+  border-radius: 2px;
+  z-index: 1;
+}
+
+.step-line-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #D4AF37 0%, #111111 100%);
+  border-radius: 2px;
+  transition: width 0.3s ease;
+}
+
+.stepper-nodes {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  justify-content: space-between;
+}
+
+.step-node {
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
+  align-items: center;
+  gap: 4px;
+}
+
+.node-dot {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #FFFFFF;
+  border: 1.5px solid #D1D5DB;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  color: #9CA3AF;
+  font-weight: 600;
+  transition: all 0.25s ease;
+}
+
+.step-node.active .node-dot {
+  background: #111111;
+  border-color: #D4AF37;
+  color: #D4AF37;
+}
+
+.step-node.current .node-dot {
+  border-color: #D4AF37;
+  box-shadow: 0 0 0 3px rgba(212, 175, 55, 0.25);
+}
+
+.step-node.target .node-dot {
+  border-color: #D1D5DB;
+  color: #6B7280;
+}
+
+.dot-start {
+  font-size: 10px;
+  color: #D4AF37;
+}
+
+.dot-check {
+  font-size: 12px;
+  font-weight: bold;
+}
+
+.node-name {
+  font-size: 11px;
+  font-weight: 600;
+  color: #6B7280;
+}
+
+.step-node.active .node-name {
+  color: #111111;
+}
+
+.node-price {
+  font-size: 10px;
+  color: #9CA3AF;
+  font-family: monospace;
+}
+
+/* 3. 档位选择区 */
+.section-card {
+  background: #FFFFFF;
+  border-radius: 16px;
+  padding: 18px 16px;
+  border: 1px solid #ECECEC;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.03);
 }
 
 .section-card-title-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  border-bottom: 1px solid #EBEBEA;
-  padding-bottom: 10px;
+  margin-bottom: 14px;
 }
 
 .section-card-title {
@@ -553,160 +995,148 @@ const handleInitiateTopup = async () => {
 
 .section-tip {
   font-size: 11px;
-  color: #888888;
+  color: #999999;
 }
 
 .tiers-grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
-  gap: 10px;
+  gap: 12px;
 }
 
 .tier-card {
   position: relative;
-  background: #F8F8F7;
-  border: 1.5px solid #EBEBEA;
-  border-radius: 10px;
-  padding: 14px 10px;
+  background: #FAFAFA;
+  border: 1.5px solid #EEEEEE;
+  border-radius: 12px;
+  padding: 14px 12px 10px;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  text-align: center;
-  gap: 4px;
-  cursor: pointer;
   transition: all 0.2s ease;
-  box-sizing: border-box;
+  cursor: pointer;
 }
 
 .tier-card.selected {
   background: #FFFFFF;
   border-color: #111111;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
-}
-
-.tier-card-custom {
-  border-style: dashed;
-}
-
-.tier-card-custom.selected {
-  border-style: solid;
-  border-color: #111111;
-  background: #FAFAFA;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08);
 }
 
 .tier-tag-pill {
   position: absolute;
-  top: -8px;
-  right: 8px;
+  top: -9px;
+  right: 10px;
   background: #111111;
-  color: #FFFFFF;
-  font-size: 9px;
-  font-weight: 600;
-  padding: 1px 6px;
+  color: #D4AF37;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 7px;
   border-radius: 10px;
 }
 
 .tier-tag-pill.custom-tag {
-  background: #333333;
+  background: #4B5563;
+  color: #FFFFFF;
 }
 
 .tier-name {
   font-size: 12px;
-  font-weight: 600;
-  color: #333333;
+  color: #666666;
+  font-weight: 500;
+}
+
+.tier-card.selected .tier-name {
+  color: #111111;
+  font-weight: 700;
 }
 
 .tier-amount-row {
   display: flex;
   align-items: baseline;
   gap: 2px;
-}
-
-.tier-amount-val {
-  font-size: 20px;
-  font-weight: 800;
-  color: #111111;
+  margin: 6px 0 8px;
 }
 
 .tier-amount-unit {
-  font-size: 11px;
+  font-size: 14px;
   font-weight: 700;
+  color: #111111;
+}
+
+.tier-amount-val {
+  font-size: 22px;
+  font-weight: 800;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   color: #111111;
 }
 
 .tier-bonus-badge {
-  background: #111111;
-  padding: 2px 6px;
-  border-radius: 3px;
+  background: rgba(212, 175, 55, 0.12);
+  border-radius: 6px;
+  padding: 3px 6px;
+  width: fit-content;
 }
 
 .tier-bonus-badge.custom-badge {
-  background: #444444;
+  background: #F3F4F6;
 }
 
 .bonus-text {
   font-size: 10px;
-  font-weight: 700;
-  color: #FFFFFF;
+  font-weight: 600;
+  color: #8C6D1F;
 }
 
-/* 3. 自定义金额展开输入面板 */
+.tier-bonus-badge.custom-badge .bonus-text {
+  color: #4B5563;
+}
+
+/* 自定义输入框 */
 .custom-amount-panel {
-  background: #F8F8F7;
-  border: 1px solid #EBEBEA;
-  border-radius: 10px;
-  padding: 14px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  margin-top: 4px;
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px dashed #E5E7EB;
 }
 
 .custom-panel-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  margin-bottom: 10px;
 }
 
 .custom-panel-title {
-  font-size: 12px;
-  font-weight: 700;
+  font-size: 13px;
+  font-weight: 600;
   color: #111111;
 }
 
 .custom-panel-sub {
   font-size: 11px;
-  color: #888888;
+  color: #9CA3AF;
 }
 
 .custom-input-box {
   display: flex;
   align-items: center;
-  background: #FFFFFF;
-  border: 1.5px solid #111111;
-  border-radius: 8px;
-  padding: 8px 12px;
-  gap: 8px;
+  background: #F9FAFB;
+  border: 1px solid #D1D5DB;
+  border-radius: 10px;
+  padding: 8px 14px;
 }
 
 .custom-input-symbol {
-  font-size: 18px;
-  font-weight: 800;
+  font-size: 20px;
+  font-weight: 700;
   color: #111111;
+  margin-right: 8px;
 }
 
 .custom-real-input {
   flex: 1;
-  font-size: 18px;
+  font-size: 20px;
   font-weight: 700;
   color: #111111;
-  height: 28px;
-}
-
-.custom-placeholder {
-  color: #BBBBBB;
-  font-weight: 400;
-  font-size: 14px;
 }
 
 .custom-clear-btn {
@@ -715,23 +1145,23 @@ const handleInitiateTopup = async () => {
 }
 
 .clear-icon {
-  font-size: 16px;
-  color: #888888;
+  font-size: 18px;
+  color: #9CA3AF;
 }
 
 .quick-tags-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 8px;
+  margin-top: 10px;
 }
 
 .quick-pill {
-  background: #FFFFFF;
-  border: 1px solid #D8D8D6;
-  border-radius: 6px;
   padding: 4px 10px;
+  background: #F3F4F6;
+  border-radius: 16px;
   cursor: pointer;
-  transition: all 0.15s ease;
+  border: 1px solid transparent;
 }
 
 .quick-pill.active {
@@ -741,64 +1171,97 @@ const handleInitiateTopup = async () => {
 
 .quick-pill-text {
   font-size: 11px;
-  color: #333333;
+  color: #4B5563;
 }
 
 .quick-pill.active .quick-pill-text {
   color: #FFFFFF;
-  font-weight: 600;
 }
 
-/* 4. 档位礼遇明细 */
-.active-tier-summary {
-  background: #F8F8F7;
-  border-radius: 8px;
-  padding: 12px;
+/* 4. 预测升级卡片 */
+.projected-tip-card {
+  background: #F8F9FA;
+  border-left: 3px solid #111111;
+  padding: 10px 12px;
+  border-radius: 6px;
+  margin: 12px 0;
   display: flex;
   flex-direction: column;
+  gap: 4px;
+}
+
+.projected-title-row {
+  display: flex;
+  align-items: center;
   gap: 6px;
+}
+
+.projected-label {
+  font-size: 12px;
+  color: #4B5563;
+}
+
+.projected-tier-tag {
+  font-size: 11px;
+  font-weight: 700;
+  background: #111111;
+  color: #D4AF37;
+  padding: 1px 6px;
+  border-radius: 4px;
+}
+
+.projected-discount-tag {
+  font-size: 11px;
+  font-weight: 600;
+  color: #B45309;
+  background: #FEF3C7;
+  padding: 1px 6px;
+  border-radius: 4px;
+}
+
+.projected-sub {
+  font-size: 11px;
+  color: #6B7280;
+}
+
+.active-tier-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 0;
+  border-bottom: 1px solid #F3F4F6;
 }
 
 .summary-line {
   display: flex;
-  align-items: center;
   justify-content: space-between;
-  font-size: 12px;
-  color: #555555;
+  font-size: 13px;
+  color: #666666;
 }
 
 .summary-line.total {
-  border-top: 1px dashed #EBEBEA;
-  padding-top: 8px;
-  margin-top: 2px;
-}
-
-.line-k.bold {
-  font-weight: 700;
+  font-size: 14px;
   color: #111111;
+  margin-top: 4px;
 }
 
 .line-v.bold {
-  font-weight: 700;
+  font-weight: 600;
   color: #111111;
 }
 
-.line-v.bonus {
-  color: #10B981;
-  font-weight: 700;
-}
-
-.line-v.total-val {
-  font-size: 15px;
+.total-val {
+  font-size: 16px;
   font-weight: 800;
   color: #111111;
 }
 
+/* 礼遇清单 */
 .tier-benefits-list {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  margin-top: 4px;
+  margin-top: 12px;
 }
 
 .benefit-row {
@@ -809,40 +1272,39 @@ const handleInitiateTopup = async () => {
 
 .benefit-check {
   font-size: 11px;
-  color: #111111;
-  margin-top: 1px;
+  color: #10B981;
+  font-weight: bold;
+  line-height: 1.5;
 }
 
 .benefit-desc {
   font-size: 12px;
-  color: #444444;
+  color: #4B5563;
   line-height: 1.4;
 }
 
-/* 5. 安全说明 */
+/* 5. 安全保障 */
 .safety-box {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
   padding: 12px 14px;
-  background: #FFFFFF;
-  border: 1px solid #EBEBEA;
-  border-radius: 8px;
+  background: #F3F4F6;
+  border-radius: 10px;
 }
 
 .safety-title {
   font-size: 11px;
   font-weight: 700;
-  color: #333333;
+  color: #374151;
+  display: block;
+  margin-bottom: 4px;
 }
 
 .safety-desc {
   font-size: 10px;
-  color: #888888;
+  color: #6B7280;
   line-height: 1.5;
 }
 
-/* 6. 底部固定操作条 (全面适配 iPhone 虚拟底条及各端) */
+/* 6. 底部固定支付栏 */
 .topup-bottom-bar {
   position: fixed;
   bottom: 0;
@@ -850,26 +1312,18 @@ const handleInitiateTopup = async () => {
   right: 0;
   background: #FFFFFF;
   border-top: 1px solid #EBEBEA;
+  padding: 12px 20px calc(12px + env(safe-area-inset-bottom));
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 10px 16px;
-  padding-bottom: calc(12px + env(safe-area-inset-bottom));
-  padding-bottom: calc(12px + constant(safe-area-inset-bottom));
-  min-height: 64px;
-  box-sizing: border-box;
-  box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.06);
-  z-index: 100;
-}
-
-.pay-amount-box {
-  display: flex;
-  flex-direction: column;
+  box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.05);
+  z-index: 99;
 }
 
 .pay-amount-label {
   font-size: 10px;
   color: #888888;
+  display: block;
 }
 
 .pay-amount-row {
@@ -879,35 +1333,25 @@ const handleInitiateTopup = async () => {
 }
 
 .pay-currency {
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 700;
   color: #111111;
 }
 
 .pay-num {
-  font-size: 20px;
+  font-size: 22px;
   font-weight: 800;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   color: #111111;
 }
 
-.pay-action-buttons {
-  display: flex;
-  gap: 8px;
-}
-
 .btn-topup-main {
-  padding: 10px 24px;
   background: #111111;
-  border-radius: 6px;
+  border-radius: 24px;
+  padding: 12px 28px;
   cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: opacity 0.2s ease;
-}
-
-.btn-topup-main:active {
-  opacity: 0.85;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+  transition: opacity 0.2s;
 }
 
 .btn-topup-main.loading {
@@ -915,8 +1359,8 @@ const handleInitiateTopup = async () => {
 }
 
 .btn-topup-text {
-  font-size: 13px;
-  font-weight: 700;
+  font-size: 14px;
+  font-weight: 600;
   color: #FFFFFF;
 }
 </style>

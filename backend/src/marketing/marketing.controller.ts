@@ -19,6 +19,8 @@ import {
   UpdateCategoryDto,
   CreateDriverDto,
   UpdateDriverDto,
+  CreateBannerDto,
+  UpdateBannerDto,
 } from './dto/marketing.dto.js'
 
 @ApiTags('营销配置与展示中心')
@@ -108,4 +110,48 @@ export class MarketingController {
   getHomeBundle() {
     return this.marketingService.getHomeMarketingBundle()
   }
+
+  // 4. 首页轮播图管理 (Banners)
+  @Get('banners')
+  @ApiOperation({ summary: '移动端获取首页已启用的轮播图列表' })
+  getBanners() {
+    return this.marketingService.getBanners()
+  }
+
+  @Get('banners/:id')
+  @ApiOperation({ summary: '获取单条轮播图及图文富文本详情' })
+  getBannerById(@Param('id') id: string) {
+    return this.marketingService.getBannerById(id)
+  }
+
+  @Get('admin/banners')
+  @ApiOperation({ summary: '管理端获取全量轮播图列表' })
+  getAdminBanners() {
+    return this.marketingService.getAdminBanners()
+  }
+
+  @Post('banners')
+  @ApiOperation({ summary: '管理端新增轮播图' })
+  createBanner(@Body() dto: CreateBannerDto) {
+    return this.marketingService.createBanner(dto)
+  }
+
+  @Put('banners/:id')
+  @ApiOperation({ summary: '管理端编辑轮播图与富文本详情' })
+  updateBanner(@Param('id') id: string, @Body() dto: UpdateBannerDto) {
+    return this.marketingService.updateBanner(id, dto)
+  }
+
+  @Delete('banners/:id')
+  @ApiOperation({ summary: '管理端删除轮播图' })
+  deleteBanner(@Param('id') id: string) {
+    return this.marketingService.deleteBanner(id)
+  }
+
+  @Patch('banners/:id/toggle')
+  @ApiOperation({ summary: '管理端快捷切换轮播图启用状态' })
+  toggleBanner(@Param('id') id: string) {
+    return this.marketingService.toggleBanner(id)
+  }
+
 }

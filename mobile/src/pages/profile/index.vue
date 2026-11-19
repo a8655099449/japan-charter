@@ -20,7 +20,7 @@
               <text class="user-name">{{ currentUser.nickname || currentUser.name || wallet.userName || '尊享贵宾' }}</text>
               <text class="vip-badge-pill" :class="{ regular: !isVipTier }">{{ wallet.tierName || (isGuestUser ? '普通游客' : '普通会员') }}</text>
             </view>
-            <text class="user-id-code">卡号：{{ wallet.vipCardNo || 'NO. 8820 8891' }} · {{ currentUser.phone || currentUser.email || (isGuestUser ? '游客账号' : '已绑定会员') }}</text>
+            <text class="user-id-code">卡号：{{ wallet.vipCardNo || (currentUser.id ? 'ID: ' + currentUser.id : '未开通正式卡') }} · {{ currentUser.phone || currentUser.email || (isGuestUser ? '游客账号' : '已绑定会员') }}</text>
           </view>
         </view>
 
@@ -36,12 +36,12 @@
             open-type="getPhoneNumber"
             @getphonenumber="onGetPhoneNumber"
           >
-            微信授权转正
+            升级正式会员
           </button>
           <!-- #endif -->
           <!-- #ifndef MP-WEIXIN -->
           <button class="btn-upgrade-phone" @tap="onSimulateUpgrade">
-            一键绑定转正
+            升级正式会员
           </button>
           <!-- #endif -->
         </view>
@@ -74,9 +74,14 @@
       :refresher-triggered="isRefreshing"
       @refresherrefresh="onRefresh"
     >
-      <view class="content-body">
+      <!-- 骨架屏加载态 -->
+      <view class="profile-skeleton-wrap" v-if="isPageLoading">
+        <zen-skeleton type="profile" />
+      </view>
+
+      <view class="content-body" v-else>
         <!-- 1. 会员卡片 (仅在登录态显示) -->
-        <view class="vip-metal-card" :class="{ regular: !isVipTier }" v-if="isLoggedIn">
+        <view class="vip-metal-card" :class="{ regular: !isVipTier }" v-if="isLoggedIn && !isGuestUser">
           <view class="card-top-row">
             <view class="card-brand-box">
               <text class="card-brand-en">NAGIO VIP</text>
@@ -107,7 +112,7 @@
         </view>
 
         <!-- 2. 核心功能快捷金刚区 (两列对齐，全线性图标：会员储值 + 专属管家) -->
-        <view class="quick-nav-grid">
+        <view class="quick-nav-grid" v-if="isLoggedIn && !isGuestUser">
           <view class="nav-item" @tap="handleTopupClick">
             <view class="nav-icon-circle">
               <image class="linear-nav-icon" :src="linearWallet" mode="aspectFit" />
@@ -148,6 +153,25 @@
               <view class="menu-item-texts">
                 <text class="menu-item-title">常用乘车人</text>
                 <text class="menu-item-desc">保存同行人员信息，预约更便捷</text>
+              </view>
+            </view>
+            <image class="linear-arrow-icon" :src="linearArrowRight" mode="aspectFit" />
+          </view>
+
+          <!-- 会员专属邀请与绑定 -->
+          <view class="menu-list-item" @tap="goToInvite">
+            <view class="menu-item-left">
+              <view class="menu-icon-box">
+                <image class="linear-menu-icon" :src="linearInvite" mode="aspectFit" />
+              </view>
+              <view class="menu-item-texts">
+                <view class="item-title-row">
+                  <text class="menu-item-title">会员邀请与专属绑定</text>
+                  <text class="menu-item-badge" :class="{ bound: wallet.inviterId || wallet.inviterCode }">
+                    {{ (wallet.inviterId || wallet.inviterCode) ? '已激活' : '输入邀请码' }}
+                  </text>
+                </view>
+                <text class="menu-item-desc">激活受邀特权 · 查看我的专属邀请码</text>
               </view>
             </view>
             <image class="linear-arrow-icon" :src="linearArrowRight" mode="aspectFit" />
@@ -260,7 +284,8 @@
           </view>
 
           <view class="form-tip-box real-tip" v-if="isRealSent">
-            <text class="tip-txt">📬 验证码已发送至真实邮箱（若未收到请检查垃圾箱/推广邮件）</text>
+            <text class="tip-txt">📬 验证码已直发真实邮箱（若未收到请检查垃圾箱/Spam）</text>
+            <text class="tip-link" v-if="lastSentCode" @tap="regForm.code = lastSentCode">未收到？一键填入</text>
           </view>
           <view class="form-tip-box" v-else-if="lastSentCode">
             <text class="tip-txt">📩 模拟验证码：{{ lastSentCode }}</text>
@@ -295,6 +320,20 @@
                 <image class="eye-icon" :src="showRegConfirmPwd ? linearEye : linearEyeOff" mode="aspectFit" />
               </view>
             </view>
+          </view>
+
+          <!-- 邀请码 (选填，注册时专属绑定) -->
+          <view class="form-item">
+            <view class="label-with-tag">
+              <text class="form-label">专属邀请码</text>
+              <text class="optional-tag">选填 · 激活特权</text>
+            </view>
+            <input
+              class="form-input"
+              type="text"
+              v-model="regForm.inviteCode"
+              placeholder="有邀请码可输入 (如 MYB-8820)"
+            />
           </view>
 
           <view class="agree-row">
@@ -531,12 +570,14 @@
 <script setup lang="ts">
 const brandLogo = '/static/logo.png'
 import UserAvatar from '../../components/UserAvatar.vue'
+import ZenSkeleton from '../../components/ZenSkeleton.vue'
 import { ref, reactive, computed, onMounted, onUnmounted } from 'vue'
-import { onPullDownRefresh, onShow } from '@dcloudio/uni-app'
+import { onPullDownRefresh, onShow, onLoad } from '@dcloudio/uni-app'
 import { authApi, walletApi, uploadApi } from '../../utils/api'
 // native tabBar used
 
 // 响应式状态
+const isPageLoading = ref<boolean>(true)
 const isLoggedIn = ref<boolean>(false)
 const isGuestUser = computed(() => {
   // 1. 若已绑定手机号，或标记为正式会员，一律视为正式会员，绝不作为游客判定
@@ -583,6 +624,7 @@ const regForm = reactive({
   code: '',
   password: '',
   confirmPassword: '',
+  inviteCode: '',
   agreeTerms: true,
 })
 
@@ -617,6 +659,7 @@ const linearWallet = '/static/icons/wallet.png'
 const linearConcierge = '/static/icons/concierge.png'
 const linearCar = '/static/icons/car.png'
 const linearPassengers = '/static/icons/passengers.png'
+const linearInvite = '/static/icons/invite.svg'
 const linearSettings = '/static/icons/settings.png'
 const linearShield = '/static/icons/shield.png'
 const linearArrowRight = '/static/icons/arrow-right.png'
@@ -645,9 +688,37 @@ const isVipTier = computed(() => {
   return t.includes('黑金') || t.includes('VIP')
 })
 
+const promptGuestUpgrade = (reason: string = '该功能为正式会员专享，请先升级为正式会员') => {
+  uni.showModal({
+    title: '升级正式会员',
+    content: reason,
+    confirmText: '立即升级',
+    cancelText: '我知道了',
+    confirmColor: '#111111',
+    success: (res) => {
+      if (res.confirm) {
+        // #ifndef MP-WEIXIN
+        onSimulateUpgrade()
+        // #endif
+        // #ifdef MP-WEIXIN
+        uni.showToast({
+          title: '请点击页面上方“升级正式会员”快速绑定',
+          icon: 'none',
+          duration: 3000,
+        })
+        // #endif
+      }
+    },
+  })
+}
+
 const handleTopupClick = () => {
   if (!isLoggedIn.value) {
     openAuthModal('pwd-login')
+    return
+  }
+  if (isGuestUser.value) {
+    promptGuestUpgrade('会员储值充值属于正式会员权益，请先授权手机号升级为会员')
     return
   }
   goToTopup()
@@ -658,7 +729,15 @@ const handleProfileClick = () => {
     openAuthModal('pwd-login')
     return
   }
+  if (isGuestUser.value) {
+    promptGuestUpgrade('修改资料与个性设置属于正式会员权益，请先授权手机号升级为会员')
+    return
+  }
   showProfileEditModal.value = true
+}
+
+const goToInvite = () => {
+  uni.navigateTo({ url: '/pages/invite/index' })
 }
 
 const handleOrderClick = () => {
@@ -666,12 +745,20 @@ const handleOrderClick = () => {
     openAuthModal('pwd-login')
     return
   }
-  uni.showToast({ title: '暂无行程订单', icon: 'none' })
+  if (isGuestUser.value) {
+    promptGuestUpgrade('查看包车订单属于正式会员权益，请先授权手机号升级为会员')
+    return
+  }
+  uni.switchTab({ url: '/pages/trips/index' })
 }
 
 const handlePassengerClick = () => {
   if (!isLoggedIn.value) {
     openAuthModal('pwd-login')
+    return
+  }
+  if (isGuestUser.value) {
+    promptGuestUpgrade('常用乘车人管理属于正式会员权益，请先授权手机号升级为会员')
     return
   }
   uni.showToast({ title: '乘车人信息同步中', icon: 'none' })
@@ -791,55 +878,101 @@ const onSimulateUpgrade = async () => {
   })
 }
 
-// 检查并加载当前会员信息
+// 检查并加载当前会员信息 (支持账号注销自愈检测与游客无缝切换)
 const checkAndLoadSession = async () => {
   const token = authApi.getToken()
   const cachedUser = authApi.getUser()
+  const cachedWallet = uni.getStorageSync('auth_wallet')
+  const userId = cachedUser?.userId || cachedUser?.id
 
-  if (token && cachedUser) {
-    isLoggedIn.value = true
-    currentUser.value = cachedUser
-    profileForm.avatar = cachedUser.avatar || defaultAvatar
-    profileForm.nickname = cachedUser.nickname || cachedUser.name || ''
-
-    // 加载最新钱包
-    try {
-      const res = await walletApi.getWallet(cachedUser.userId || cachedUser.id)
-      if (res) {
-        wallet.value = res
-        // 服务端会员资料已转正或更名（如“会员+手机后4位”），同步矫正当前会话与缓存
-        let hasChanges = false
-        if (res.userName && res.userName !== currentUser.value.nickname) {
-          currentUser.value.nickname = res.userName
-          currentUser.value.name = res.userName
-          profileForm.nickname = res.userName
-          hasChanges = true
-        }
-        if (res.phone && currentUser.value.phone !== res.phone) {
-          currentUser.value.phone = res.phone
-          hasChanges = true
-        }
-        if (res.isGuest !== undefined && currentUser.value.isGuest !== res.isGuest) {
-          currentUser.value.isGuest = res.isGuest
-          hasChanges = true
-        }
-        if (hasChanges) {
-          authApi.setSession(token, currentUser.value)
-        }
-      }
-    } catch (e) {
-      console.warn('获取用户钱包失败，使用本地缓存:', e)
-    }
-  } else {
+  if (!token || !userId) {
     isLoggedIn.value = false
     currentUser.value = {}
     wallet.value = {}
+    isPageLoading.value = false
+    return
+  }
+
+  // 先从本地缓存填充保证即时呈现
+  if (cachedWallet && Object.keys(cachedWallet).length > 0) {
+    wallet.value = cachedWallet
+  }
+  isLoggedIn.value = true
+  currentUser.value = cachedUser
+  profileForm.avatar = cachedUser.avatar || defaultAvatar
+  profileForm.nickname = cachedUser.nickname || cachedUser.name || ''
+
+  // 严格调用服务端 /auth/me 校验账号是否存在/已被注销/已被禁用
+  try {
+    const res = await authApi.getMe(userId)
+    if (res && res.user) {
+      isLoggedIn.value = true
+      currentUser.value = res.user
+      profileForm.avatar = res.user.avatar || defaultAvatar
+      profileForm.nickname = res.user.nickname || res.user.name || ''
+      authApi.setSession(token, res.user)
+      if (res.member) {
+        wallet.value = res.member
+        uni.setStorageSync('auth_wallet', res.member)
+      }
+    }
+  } catch (err: any) {
+    console.warn('会员账号校验失败（可能已在后台注销或凭据失效）:', err)
+    // 1. 彻底清空旧账号无效凭据与缓存
+    authApi.clearSession()
+    isLoggedIn.value = false
+    currentUser.value = {}
+    wallet.value = {}
+
+    // 2. 微信小程序环境自动触发静默游客登录自愈
+    // #ifdef MP-WEIXIN
+    uni.login({
+      provider: 'weixin',
+      success: async (loginRes) => {
+        if (loginRes.code) {
+          try {
+            const silentRes = await authApi.wechatSilentLogin(loginRes.code)
+            if (silentRes?.accessToken && silentRes?.user) {
+              authApi.setSession(silentRes.accessToken, silentRes.user)
+              if (silentRes.member) {
+                uni.setStorageSync('auth_wallet', silentRes.member)
+                wallet.value = silentRes.member
+              }
+              currentUser.value = silentRes.user
+              isLoggedIn.value = true
+              profileForm.avatar = silentRes.user.avatar || defaultAvatar
+              profileForm.nickname = silentRes.user.nickname || silentRes.user.name || ''
+              uni.showToast({
+                title: '原账号已注销，已切换为游客身份',
+                icon: 'none',
+                duration: 2500,
+              })
+              uni.$emit('user-login-success', silentRes.user)
+            }
+          } catch (e) {
+            console.error('重新获取游客身份失败:', e)
+          } finally {
+            isPageLoading.value = false
+          }
+        }
+      },
+    })
+    // #endif
+  } finally {
+    isPageLoading.value = false
   }
 }
+
+onLoad((options: any) => {
+  if (options?.auth) {
+    openAuthModal(options.auth)
+  }
+})
 
 onMounted(() => {
   checkAndLoadSession()
   uni.$on('wallet-updated', checkAndLoadSession)
+  uni.$on('user-login-success', checkAndLoadSession)
 })
 
 onShow(() => {
@@ -848,6 +981,7 @@ onShow(() => {
 
 onUnmounted(() => {
   uni.$off('wallet-updated', checkAndLoadSession)
+  uni.$off('user-login-success', checkAndLoadSession)
 })
 
 const onRefresh = async () => {
@@ -866,6 +1000,10 @@ const openAuthModal = (mode: 'register' | 'pwd-login' | 'code-login' = 'pwd-logi
   authMode.value = mode
   lastSentCode.value = ''
   countdown.value = 0
+  const pendingCode = uni.getStorageSync('pending_invite_code')
+  if (pendingCode) {
+    regForm.inviteCode = pendingCode
+  }
   showAuthModal.value = true
 }
 
@@ -879,13 +1017,12 @@ const handleSendCode = async (email: string, scene: string) => {
     const res = await authApi.sendCode(email, scene)
     countdown.value = 60
     isRealSent.value = !!res?.realSent
+    if (res?.code) {
+      lastSentCode.value = res.code
+    }
     if (res?.realSent) {
-      lastSentCode.value = ''
       uni.showToast({ title: res.message || '验证码已发送至真实邮箱（若未收到请检查垃圾箱）', icon: 'none', duration: 3500 })
     } else {
-      if (res?.code) {
-        lastSentCode.value = res.code
-      }
       uni.showToast({ title: res?.message || '验证码已发送至邮箱', icon: 'none' })
     }
     const timer = setInterval(() => {
@@ -926,10 +1063,12 @@ const handleRegisterSubmit = async () => {
 
   submitLoading.value = true
   try {
+    const inviteCodeToUse = regForm.inviteCode?.trim() || uni.getStorageSync('pending_invite_code') || ''
     const res = await authApi.registerEmail({
       email: regForm.email,
       code: regForm.code,
       password: regForm.password,
+      inviteCode: inviteCodeToUse,
     })
 
     if (res?.accessToken && res?.user) {
@@ -938,7 +1077,10 @@ const handleRegisterSubmit = async () => {
       currentUser.value = res.user
       wallet.value = res.member || {}
       showAuthModal.value = false
+      uni.removeStorageSync('pending_invite_code')
       uni.showToast({ title: '🎉 注册成功！已为您自动登录', icon: 'none' })
+      // 重新拉取最新钱包数据
+      fetchWallet()
     }
   } finally {
     submitLoading.value = false
@@ -1042,7 +1184,7 @@ const handleAvatarClick = () => {
           // #endif
           // #ifdef MP-WEIXIN
           uni.showToast({
-            title: '请点击上方“微信授权转正”按钮升级',
+            title: '请点击上方“升级正式会员”按钮升级',
             icon: 'none',
             duration: 2500,
           })
@@ -1154,10 +1296,12 @@ const goToConcierge = () => {
 
 <style scoped>
 .zen-page-container {
-  min-height: 100vh;
+  height: 100vh;
   background: #F8F8F7;
   display: flex;
   flex-direction: column;
+  overflow: hidden;
+  box-sizing: border-box;
 }
 
 /* 顶部状态栏与用户头像 */
@@ -1253,13 +1397,23 @@ const goToConcierge = () => {
 .main-scroll {
   flex: 1;
   height: 0;
+  min-height: 0;
+  width: 100%;
+  box-sizing: border-box;
 }
 
 .content-body {
-  padding: 16px 16px 120px;
+  padding: 16px 16px calc(140px + env(safe-area-inset-bottom));
   display: flex;
   flex-direction: column;
   gap: 16px;
+  box-sizing: border-box;
+}
+
+.profile-skeleton-wrap {
+  width: 100%;
+  padding: 16px;
+  box-sizing: border-box;
 }
 
 /* 游客未登录顶栏及快捷登录胶囊 */
@@ -1555,6 +1709,41 @@ const goToConcierge = () => {
   gap: 2px;
 }
 
+.item-title-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.menu-item-badge {
+  font-size: 10px;
+  color: #D4AF37;
+  background: rgba(212, 175, 55, 0.12);
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-weight: 600;
+}
+
+.menu-item-badge.bound {
+  color: #10B981;
+  background: rgba(16, 185, 129, 0.12);
+}
+
+.label-with-tag {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.optional-tag {
+  font-size: 10px;
+  color: #D4AF37;
+  background: rgba(212, 175, 55, 0.12);
+  padding: 1px 5px;
+  border-radius: 3px;
+  font-weight: 600;
+}
+
 .menu-item-title {
   font-size: 14px;
   font-weight: 600;
@@ -1615,15 +1804,17 @@ const goToConcierge = () => {
 
 .modal-drawer {
   width: 100%;
-  max-height: 85vh;
+  max-height: 90vh;
   background: #FFFFFF;
   border-top-left-radius: 20px;
   border-top-right-radius: 20px;
-  padding: 20px 20px 32px;
+  padding: 16px 18px calc(env(safe-area-inset-bottom, 20px) + 16px);
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
   box-sizing: border-box;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 .modal-top-row {
@@ -1688,25 +1879,25 @@ const goToConcierge = () => {
 .form-container {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  margin-top: 6px;
+  gap: 8px;
+  margin-top: 4px;
 }
 
 .form-item {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 3px;
 }
 
 .form-label {
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 600;
   color: #444444;
 }
 
 .form-input {
   width: 100%;
-  height: 40px;
+  height: 38px;
   background: #F9F9F8;
   border: 1px solid #EBEBEA;
   border-radius: 6px;
@@ -1835,14 +2026,16 @@ const goToConcierge = () => {
   height: 44px;
   background: #111111;
   color: #FFFFFF;
-  border-radius: 6px;
-  font-size: 13.5px;
+  border-radius: 8px;
+  font-size: 14px;
   font-weight: 700;
   display: flex;
   align-items: center;
   justify-content: center;
   margin-top: 6px;
+  margin-bottom: 10px;
   border: none;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
 }
 
 /* 真实头像上传卡片 */

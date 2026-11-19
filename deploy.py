@@ -243,7 +243,9 @@ def deploy_single_target(target_key, skip_build=False):
             extract_cmd = (
                 f"mkdir -p {conf['remote_dest']} && mkdir -p /var/www/japan-charter-api/data && "
                 f"tar -xzf {remote_tar} -C {conf['remote_dest']} && "
-                f"if [ -d {conf['remote_dest']}/data_seed ]; then cp -rf {conf['remote_dest']}/data_seed/* /var/www/japan-charter-api/data/ && rm -rf {conf['remote_dest']}/data_seed; fi && "
+                f"if [ -d {conf['remote_dest']}/data_seed ]; then "
+                f"cp -n {conf['remote_dest']}/data_seed/* /var/www/japan-charter-api/data/ 2>/dev/null || true; "
+                f"rm -rf {conf['remote_dest']}/data_seed; fi && "
                 f"rm -f {remote_tar}"
             )
         else:

@@ -53,19 +53,35 @@ export class MockPayDto {
 
 export class DeductWalletDto {
   @ApiProperty({ description: '扣减金额 (元/CNY)', example: 8500 })
+  @Type(() => Number)
   @IsNumber()
-  @Min(1)
+  @Min(0.01)
   amount: number
 
-  @ApiProperty({ description: '消费用途描述', example: '东京全日包车预订 (丰田埃尔法 10小时)' })
+  @ApiProperty({ description: '消费用途描述', example: '东京全日包车预订 (丰田埃尔法 10小时)', required: false })
   @IsString()
-  @IsNotEmpty()
-  description: string
+  @IsOptional()
+  description?: string
+
+  @ApiProperty({ description: '服务标题 (如 包车预约 · 富士山一日游)', required: false })
+  @IsString()
+  @IsOptional()
+  serviceTitle?: string
 
   @ApiProperty({ description: '业务订单号', required: false })
   @IsString()
   @IsOptional()
   bookingId?: string
+
+  @ApiProperty({ description: '业务订单号 (别名)', required: false })
+  @IsString()
+  @IsOptional()
+  orderNo?: string
+
+  @ApiProperty({ description: '订单行程备注说明', required: false })
+  @IsString()
+  @IsOptional()
+  note?: string
 
   @ApiProperty({ description: '扣款目标用户ID', required: false })
   @IsString()

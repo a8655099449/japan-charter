@@ -193,7 +193,7 @@
           <text class="detail-row">出行日期：{{ formData.date }}</text>
           <text class="detail-row">乘车人数：{{ formData.passengers }} 位</text>
           <text class="detail-row">结算金额：¥{{ payAmount.toLocaleString() }} (已全额抵扣)</text>
-          <text class="detail-row">指派司导：{{ selectedDriverName || '系统已指派金牌组长司导' }}</text>
+          <text class="detail-row">指派司导：{{ selectedDriverName || '车队调度统筹指派中 (行前24h锁定)' }}</text>
         </view>
 
         <view class="modal-success-btn-group">
@@ -201,7 +201,7 @@
             <text class="btn-text">联系专属管家确认接驾</text>
           </view>
           <view class="btn-modal-action" @tap="goToOrdersList">
-            <text class="btn-text">查看明细流水</text>
+            <text class="btn-text">查看我的行程</text>
           </view>
         </view>
       </view>
@@ -423,11 +423,13 @@ const handleSubmitOrder = async () => {
       await walletApi.deduct({
         amount: payAmount.value,
         orderNo,
+        description: `包车预约 · ${product.value.title || '日本私享包车'}`,
         serviceTitle: `包车预约 · ${product.value.title || '日本私享包车'}`,
         note: `出行日期: ${formData.value.date} · 乘客: ${formData.value.passengers}人 · 接驾: ${formData.value.pickupLocation}`,
       }, uid)
 
       completedOrderNo.value = orderNo
+      saveLocalTripOrder(orderNo)
       showSuccessModal.value = true
       await loadWallet()
       uni.$emit('wallet-updated')
@@ -465,6 +467,7 @@ const handleSubmitOrder = async () => {
               } catch (e) {}
               uni.hideLoading()
               completedOrderNo.value = wxOrderNo
+              saveLocalTripOrder(wxOrderNo)
               showSuccessModal.value = true
               await loadWallet()
               uni.$emit('wallet-updated')
@@ -491,6 +494,7 @@ const handleSubmitOrder = async () => {
               await walletApi.mockPay({ orderNo: wxOrderNo, result: 'success' })
               uni.hideLoading()
               completedOrderNo.value = wxOrderNo
+              saveLocalTripOrder(wxOrderNo)
               showSuccessModal.value = true
               await loadWallet()
               uni.$emit('wallet-updated')
@@ -514,9 +518,30 @@ const contactConciergeAfterSuccess = () => {
   uni.navigateTo({ url: '/pages/concierge/index' })
 }
 
+const saveLocalTripOrder = (no: string) => {
+  try {
+    const orders = uni.getStorageSync('my_charter_orders') || []
+    const newOrder = {
+      orderNo: no,
+      productId: product.value?.id,
+      title: product.value?.title || '定制路线私享日租包车',
+      city: product.value?.departureCity || '日本本岛',
+      date: formData.value.date,
+      passengers: formData.value.passengers,
+      luggages: formData.value.luggages,
+      pickupLocation: formData.value.pickupLocation,
+      vehicleModel: formData.value.vehicleModel || '丰田埃尔法 VIP 7座',
+      amount: payAmount.value,
+      status: 'pending',
+      createdAt: new Date().toISOString(),
+    }
+    uni.setStorageSync('my_charter_orders', [newOrder, ...orders.filter((o) => o.orderNo !== no)])
+  } catch (e) {}
+}
+
 const goToOrdersList = () => {
   showSuccessModal.value = false
-  uni.navigateTo({ url: '/pages/records/index' })
+  uni.switchTab({ url: '/pages/trips/index' })
 }
 </script>
 

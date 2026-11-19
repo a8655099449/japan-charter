@@ -11,6 +11,7 @@ import { CreateRechargeDto, MockPayDto, DeductWalletDto, RefundOrderDto } from '
 import { UsersService } from '../users/users.service.js'
 import { MailService } from '../mail/mail.service.js'
 import { WechatPayService } from './wechat-pay.service.js'
+import { MessagesService } from '../messages/messages.service.js'
 
 @Injectable()
 export class WalletService {
@@ -18,6 +19,7 @@ export class WalletService {
     private readonly usersService: UsersService,
     private readonly mailService: MailService,
     private readonly wechatPayService: WechatPayService,
+    private readonly messagesService: MessagesService,
   ) {
     this.loadData()
   }
@@ -350,6 +352,98 @@ export class WalletService {
   }
 
   /**
+   * 获取全平台包车行程订单列表 (面向管理中台调度与监控，支持自然日生命周期状态)
+   */
+  getCharterOrders(userId?: string) {
+    const now = new Date()
+    const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+
+    const txs = this.getTransactions(userId)
+    const orders: any[] = []
+
+    for (const t of txs) {
+      const titleStr = t.title || t.serviceTitle || ''
+      const isCharter =
+        (t.type as string) === 'consume' ||
+        (t.type as string) === 'deduct' ||
+        titleStr.includes('包车') ||
+        titleStr.includes('预约') ||
+        titleStr.includes('专车')
+
+      if (isCharter) {
+        let pickup = ''
+        let date = ''
+        let passengers = 2
+        let luggages = 2
+
+        if (t.note) {
+          const dMatch = t.note.match(/出行日期:\s*([^·]+)/)
+          if (dMatch) date = dMatch[1].trim()
+          const pMatch = t.note.match(/接驾:\s*([^·]+)/)
+          if (pMatch) pickup = pMatch[1].trim()
+          const psMatch = t.note.match(/乘客:\s*(\d+)人/)
+          if (psMatch) passengers = parseInt(psMatch[1])
+          const lgMatch = t.note.match(/行李:\s*(\d+)件/)
+          if (lgMatch) luggages = parseInt(lgMatch[1])
+        }
+
+        if (!date) {
+          date = t.createdAt?.split(' ')[0] || todayStr
+        }
+
+        let city = '东京/全境'
+        if (titleStr.includes('富士山') || titleStr.includes('箱根')) {
+          city = '富士山/箱根'
+        } else if (titleStr.includes('京都') || titleStr.includes('大阪') || titleStr.includes('关西')) {
+          city = '关西/京都'
+        } else if (titleStr.includes('北海道') || titleStr.includes('札幌')) {
+          city = '北海道/札幌'
+        }
+
+        let effectiveStatus: 'pending' | 'in_progress' | 'completed' | 'cancelled' = 'pending'
+        let statusText = '待出行'
+
+        if (t.status === 'failed') {
+          effectiveStatus = 'cancelled'
+          statusText = '已取消'
+        } else if (/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+          if (date < todayStr) {
+            effectiveStatus = 'completed'
+            statusText = '行程已完成'
+          } else if (date === todayStr) {
+            effectiveStatus = 'in_progress'
+            statusText = '专车服务中'
+          } else {
+            effectiveStatus = 'pending'
+            statusText = '待出行'
+          }
+        }
+
+        orders.push({
+          orderNo: t.orderNo || t.id,
+          userId: t.userId,
+          userName: t.userName || t.username || '雅行贵宾',
+          userPhone: (t as any).userPhone || (t.username && /^1\d{10}$/.test(t.username) ? t.username : '-'),
+          title: titleStr || '私享日租定制包车',
+          city,
+          date,
+          vehicleModel: '丰田埃尔法 VIP 7座',
+          passengers,
+          luggages,
+          pickupLocation: pickup || '市区酒店大堂或机场到达口',
+          amount: Math.abs(Number(t.amount || 0)),
+          status: effectiveStatus,
+          statusText,
+          createdAt: t.createdAt,
+          note: t.note,
+        })
+      }
+    }
+
+    return orders
+  }
+
+  /**
    * 创建充值订单并准备收银台参数
    */
   async createRechargeOrder(dto: CreateRechargeDto, currentUserId?: string) {
@@ -485,6 +579,15 @@ export class WalletService {
           this.pendingOrders.delete(orderNo)
           this.saveData()
 
+          this.messagesService.createMessage({
+            userId: tx.userId,
+            type: 'recharge',
+            title: '微信充值到账通知',
+            content: `微信支付实收 ¥${amount.toLocaleString()} 元已成功到账！储值本金已实时入账并计入累计成长值。当前会籍：${wallet.tierName || '正式会员'}${wallet.discountRate < 1 ? `，专享 ${(wallet.discountRate * 10).toFixed(1)} 折优惠` : ''}。`,
+            amount,
+            orderNo,
+          })
+
           console.log(`[WalletService] 订单 ${orderNo} 微信实收 ¥${amount} 元入账成功！`)
         }
         return { code: 'SUCCESS', message: '成功' }
@@ -538,6 +641,15 @@ export class WalletService {
 
       this.pendingOrders.delete(orderNo)
       this.saveData()
+
+      this.messagesService.createMessage({
+        userId: tx.userId,
+        type: 'recharge',
+        title: '微信充值到账通知',
+        content: `微信支付实收 ¥${amount.toLocaleString()} 元已成功到账！储值本金已实时入账并计入累计成长值。当前会籍：${wallet.tierName || '正式会员'}${wallet.discountRate < 1 ? `，专享 ${(wallet.discountRate * 10).toFixed(1)} 折优惠` : ''}。`,
+        amount,
+        orderNo,
+      })
 
       return {
         status: 'success',
@@ -611,6 +723,15 @@ export class WalletService {
     this.pendingOrders.delete(orderNo)
     this.saveData()
 
+    this.messagesService.createMessage({
+      userId: tx.userId,
+      type: 'recharge',
+      title: '充值成功通知',
+      content: `您已成功充值 ¥${amount.toLocaleString()} 元，储值本金已实时到账并计入累计成长值。当前享受${wallet.discountRate < 1 ? ` ${(wallet.discountRate * 10).toFixed(1)} 折` : ''}专属特权。`,
+      amount,
+      orderNo,
+    })
+
     return {
       success: true,
       message: `微信支付成功！已为用户「${wallet.userName}」充值入账 ¥${amount.toLocaleString()} 元 (赠送 ¥${bonus.toLocaleString()} 元)`,
@@ -665,26 +786,40 @@ export class WalletService {
     const nowStr = new Date().toISOString().replace('T', ' ').substring(0, 19)
     wallet.updatedAt = nowStr.split(' ')[0]
 
+    const finalOrderNo = dto.orderNo || dto.bookingId || `ORD-${Date.now().toString().slice(-6)}`
+    const finalTitle = dto.serviceTitle || dto.description || '包车预约消费'
+    const finalNote = dto.note || `储值抵扣 (本金 ¥${baseDeducted.toLocaleString()}${bonusDeducted > 0 ? ` + 礼遇金 ¥${bonusDeducted.toLocaleString()}` : ''})`
+
     const tx: WalletTransaction = {
       id: `TX-${Date.now().toString().slice(-6)}`,
-      orderNo: dto.bookingId || `BK${Date.now()}`,
+      orderNo: finalOrderNo,
       userId: targetUserId,
       username: wallet.username,
       userName: wallet.userName,
       type: 'consume',
-      title: dto.description || '预约包车费用扣除',
+      title: finalTitle,
+      serviceTitle: finalTitle,
       amount: -dto.amount,
       bonusAmount: 0,
       balanceAfter: wallet.balance,
       currency: 'CNY',
       paymentMethod: 'balance',
       status: 'success',
-      note: `储值扣款 (本金 ¥${baseDeducted.toLocaleString()} + 赠送金 ¥${bonusDeducted.toLocaleString()})`,
+      note: finalNote,
       createdAt: nowStr,
       completedAt: nowStr,
     }
     this.transactions.unshift(tx)
     this.saveData()
+
+    this.messagesService.createMessage({
+      userId: targetUserId,
+      type: 'order',
+      title: '下单成功通知',
+      content: `您的包车预约已成功受理！订单号：${tx.orderNo}，${finalTitle}，结算金额：¥${dto.amount.toLocaleString()} 元。专属在日司导行前24小时主动联系。`,
+      amount: dto.amount,
+      orderNo: tx.orderNo,
+    })
 
     return {
       success: true,
@@ -734,6 +869,16 @@ export class WalletService {
     }
     this.transactions.unshift(tx)
     this.saveData()
+
+    this.messagesService.createMessage({
+      userId: wallet.userId,
+      type: 'recharge',
+      title: '账户储值入账通知',
+      content: `管理员已为您成功充值 ¥${baseAmt.toLocaleString()} 元${bonusAmt > 0 ? ` (赠送 ¥${bonusAmt.toLocaleString()} 元)` : ''}！储值本金已实时到账。当前会籍：${wallet.tierName || '正式会员'}。`,
+      amount: baseAmt,
+      orderNo: tx.orderNo,
+    })
+
     return { success: true, message: '会员充值成功', wallet, transaction: tx }
   }
 
@@ -934,6 +1079,13 @@ export class WalletService {
 
     this.wallets.set(userId, newMember)
     this.saveData()
+
+    this.messagesService.createMessage({
+      userId,
+      type: 'register',
+      title: '注册成功通知',
+      content: '欢迎加入雅行日本 · 高端包车系统！您的会员账号已成功激活，专属出行管家已为您就位，畅享全单会员折上折与日系匠心车队保障。',
+    })
     return newMember
   }
 
@@ -1351,6 +1503,15 @@ export class WalletService {
     this.transactions.unshift(refundTx)
     this.saveData()
 
+    this.messagesService.createMessage({
+      userId: tx.userId,
+      type: 'refund',
+      title: '退款成功通知',
+      content: `您的订单 ${tx.orderNo} 退款申请已处理完成，退还本金 ¥${refundAmount.toLocaleString()} 元已原路退回您的支付账户。如有疑问请随时联系专属管家。`,
+      amount: refundAmount,
+      orderNo: tx.orderNo,
+    })
+
     return {
       success: true,
       message: `已成功为订单 ${tx.orderNo} 办理退款 ¥${refundAmount.toLocaleString()} 元！款项已原路退回用户支付渠道`,
@@ -1575,6 +1736,222 @@ export class WalletService {
       wallet.nextDiscountTier = null
     }
 
+    this.ensureInviteCode(wallet)
+
     return wallet
+  }
+
+  // ================= 邀请机制与会员专属绑定 =================
+  private generateUniqueInviteCode(userId: string): string {
+    const cleanId = (userId || '').replace(/[^0-9a-zA-Z]/g, '').toUpperCase()
+    const suffix = cleanId.length >= 4 ? cleanId.slice(-4) : `${Math.floor(1000 + Math.random() * 9000)}`
+    let code = `MYB-${suffix}`
+
+    // 查重保障
+    const allCodes = new Set(
+      Array.from(this.wallets.values())
+        .map((w) => w.inviteCode?.toUpperCase())
+        .filter(Boolean),
+    )
+    let counter = 1
+    while (allCodes.has(code.toUpperCase())) {
+      code = `MYB-${Math.floor(1000 + Math.random() * 9000)}`
+      counter++
+      if (counter > 50) break
+    }
+    return code
+  }
+
+  ensureInviteCode(wallet: WalletItem): string {
+    if (!wallet.inviteCode) {
+      wallet.inviteCode = this.generateUniqueInviteCode(wallet.userId)
+      if (wallet.inviteCount === undefined) {
+        wallet.inviteCount = 0
+      }
+      this.saveData()
+    }
+    return wallet.inviteCode
+  }
+
+  getInviteProfile(userId: string) {
+    const wallet = this.getWallet(userId)
+    this.ensureInviteCode(wallet)
+
+    // 查询邀请人信息
+    let inviterInfo: any = null
+    if (wallet.inviterId) {
+      const inviterWallet = this.wallets.get(wallet.inviterId)
+      if (inviterWallet) {
+        inviterInfo = {
+          userId: inviterWallet.userId,
+          name: inviterWallet.userName ? `${inviterWallet.userName.slice(0, 1)}**` : '雅行贵宾',
+          tierName: inviterWallet.tierName || '正式会员',
+          inviteCode: wallet.inviterCode || inviterWallet.inviteCode,
+          invitedAt: wallet.invitedAt || '',
+        }
+      } else {
+        inviterInfo = {
+          name: wallet.inviterName || '雅行贵宾',
+          inviteCode: wallet.inviterCode || '',
+          invitedAt: wallet.invitedAt || '',
+        }
+      }
+    }
+
+    // 后台统一配置的返佣比例 (支持环境变量或系统配置，默认 10%)
+    const commissionRate = Number(process.env.COMMISSION_RATE || 0.10)
+
+    // 统计当前用户邀请的所有会员列表
+    const myCodeUpper = (wallet.inviteCode || '').toUpperCase()
+    const invitedWallets = Array.from(this.wallets.values()).filter(
+      (w) =>
+        w.userId !== wallet.userId &&
+        (w.inviterId === wallet.userId || (myCodeUpper && w.inviterCode?.toUpperCase() === myCodeUpper)),
+    )
+
+    const actualCount = Math.max(wallet.inviteCount || 0, invitedWallets.length)
+
+    // 计算受邀会员的真实消费总额与累计产生佣金
+    let totalMemberSpent = 0
+    const invitedMembers = invitedWallets.map((iw) => {
+      // 统计该受邀会员的订单/消费交易
+      const spent = (this.transactions || [])
+        .filter((t: any) => t.userId === iw.userId && (t.type === 'consume' || t.type === 'order' || (t.amount < 0 && !t.title?.includes('提现'))))
+        .reduce((sum: number, t: any) => sum + Math.abs(t.amount || 0), 0)
+      
+      const memberCommission = Math.round(spent * commissionRate * 100) / 100
+      totalMemberSpent += spent
+
+      return {
+        userId: iw.userId,
+        name: iw.userName ? `${iw.userName.slice(0, 1)}**` : '新会员贵宾',
+        tierName: iw.tierName || '正式会员',
+        invitedAt: iw.invitedAt || '',
+        totalSpent: spent,
+        commission: memberCommission,
+      }
+    })
+
+    const totalCommission = Math.round(totalMemberSpent * commissionRate * 100) / 100
+
+    return {
+      userId: wallet.userId,
+      userName: wallet.userName,
+      vipCardNo: wallet.vipCardNo,
+      tierName: wallet.tierName,
+      myInviteCode: wallet.inviteCode,
+      inviteCount: actualCount,
+      hasBound: !!wallet.inviterId || !!wallet.inviterCode,
+      inviter: inviterInfo,
+      // 业务返佣大盘字段
+      commissionRate,
+      commissionRatePercent: Math.round(commissionRate * 100),
+      totalMemberSpent,
+      totalCommission,
+      invitedMembers,
+    }
+  }
+
+  verifyInviteCode(code: string) {
+    if (!code) {
+      return { valid: false, message: '请输入邀请码' }
+    }
+    const cleanCode = code.trim().toUpperCase()
+    for (const w of this.wallets.values()) {
+      if (w.inviteCode && w.inviteCode.toUpperCase() === cleanCode) {
+        return {
+          valid: true,
+          inviteCode: w.inviteCode,
+          inviterId: w.userId,
+          inviterName: w.userName ? `${w.userName.slice(0, 1)}**` : '雅行贵宾',
+          tierName: w.tierName || '尊享会员',
+          vipCardNo: w.vipCardNo ? w.vipCardNo.replace(/\d{4}$/, '****') : 'NO. 8820 ****',
+        }
+      }
+    }
+    return {
+      valid: false,
+      message: '未查询到该邀请码，请核对是否输入正确',
+    }
+  }
+
+  bindInviteCode(userId: string, code: string, isRegistration: boolean = false) {
+    if (!code) {
+      throw new BadRequestException('邀请码不能为空')
+    }
+    const cleanCode = code.trim().toUpperCase()
+    const wallet = this.getWallet(userId)
+
+    if (wallet.inviterId || wallet.inviterCode) {
+      throw new BadRequestException('您已成功绑定过邀请人，无需重复绑定')
+    }
+
+    // 业务规则：已经成为正式会员的，除非注册会员填了邀请码，否则无法事后补绑邀请码！
+    if (!isRegistration) {
+      const isExisting = !wallet.isGuest && !wallet.userId.startsWith('guest_') && wallet.userType === 'member'
+      if (isExisting) {
+        throw new BadRequestException('当前账号已是正式会员，邀请码绑定仅限新会员注册开卡时填写生效')
+      }
+    }
+
+    this.ensureInviteCode(wallet)
+    if (wallet.inviteCode && wallet.inviteCode.toUpperCase() === cleanCode) {
+      throw new BadRequestException('不能绑定自己的邀请码')
+    }
+
+    // 寻找邀请人
+    let inviterWallet: WalletItem | null = null
+    for (const w of this.wallets.values()) {
+      if (w.inviteCode && w.inviteCode.toUpperCase() === cleanCode) {
+        inviterWallet = w
+        break
+      }
+    }
+
+    if (!inviterWallet) {
+      throw new BadRequestException('无效的邀请码，请核对后重试')
+    }
+
+    if (inviterWallet.userId === wallet.userId) {
+      throw new BadRequestException('不能绑定自己的邀请码')
+    }
+
+    const nowStr = new Date().toISOString()
+    wallet.inviterId = inviterWallet.userId
+    wallet.inviterName = inviterWallet.userName || '雅行贵宾'
+    wallet.inviterCode = inviterWallet.inviteCode || cleanCode
+    wallet.invitedAt = nowStr
+
+    // 邀请人邀请人数 +1
+    inviterWallet.inviteCount = (inviterWallet.inviteCount || 0) + 1
+
+    this.saveData()
+
+    // 自动推送站内服务消息通知
+    try {
+      this.messagesService.createMessage({
+        userId: wallet.userId,
+        type: 'system',
+        title: '会员邀请绑定成功',
+        content: `恭喜您已成功通过邀请人「${inviterWallet.userName || '雅行贵宾'}」绑定成为雅行日本尊荣会员！尊享全日租包车专享折扣、金牌双语司导优先锁定及 1 对 1 在日专属管家出行服务。`,
+      })
+      this.messagesService.createMessage({
+        userId: inviterWallet.userId,
+        type: 'system',
+        title: '新会员邀请成功',
+        content: `贵宾您好！用户「${wallet.userName || '新贵宾'}」已通过您的专属邀请码「${cleanCode}」成功绑定成为会员，感谢您对雅行日本的推荐与认可！`,
+      })
+    } catch (e) {}
+
+    return {
+      success: true,
+      message: '绑定成功！欢迎尊享雅行日本专属会员礼遇',
+      inviter: {
+        name: inviterWallet.userName ? `${inviterWallet.userName.slice(0, 1)}**` : '雅行贵宾',
+        tierName: inviterWallet.tierName,
+        inviteCode: inviterWallet.inviteCode,
+        invitedAt: nowStr,
+      },
+    }
   }
 }

@@ -28,7 +28,12 @@
     <!-- 列表滚动区域 -->
     <scroll-view scroll-y class="records-scroll" refresher-enabled :refresher-triggered="isRefreshing" @refresherrefresh="onRefresh">
       <view class="records-content">
-        <view class="transactions-list" v-if="filteredTransactions.length > 0">
+        <!-- 骨架屏加载态 -->
+        <view class="skeleton-wrap" v-if="loading">
+          <zen-skeleton type="list" :count="4" />
+        </view>
+
+        <view class="transactions-list" v-else-if="filteredTransactions.length > 0">
           <view
             v-for="item in filteredTransactions"
             :key="item.id"
@@ -72,11 +77,13 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
 import { onLoad, onPullDownRefresh } from '@dcloudio/uni-app'
-import { walletApi } from '../../utils/api'
+import { walletApi, authApi } from '../../utils/api'
+import ZenSkeleton from '../../components/ZenSkeleton.vue'
 
 const transactions = ref<any[]>([])
 const currentFilter = ref<'all' | 'recharge' | 'consume'>('all')
 const isRefreshing = ref<boolean>(false)
+const loading = ref<boolean>(true)
 
 const filteredTransactions = computed(() => {
   if (currentFilter.value === 'all') return transactions.value
@@ -88,12 +95,16 @@ const filteredTransactions = computed(() => {
 
 const loadTransactions = async () => {
   try {
-    const list = await walletApi.getTransactions('USR-ROOT')
+    const user = authApi.getUser()
+    const uid = user?.id || user?.username || 'USR-ROOT'
+    const list = await walletApi.getTransactions(uid)
     if (Array.isArray(list)) {
       transactions.value = list
     }
   } catch (error) {
     console.error('加载交易流水失败:', error)
+  } finally {
+    loading.value = false
   }
 }
 
@@ -145,6 +156,7 @@ const formatTime = (iso: string) => {
   display: flex;
   flex-direction: column;
   height: 100vh;
+  overflow: hidden;
   background: #F8F8F7;
   color: #111111;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", sans-serif;
@@ -194,13 +206,23 @@ const formatTime = (iso: string) => {
 .records-scroll {
   flex: 1;
   height: 0;
+  min-height: 0;
+  width: 100%;
+  box-sizing: border-box;
 }
 
 .records-content {
-  padding: 16px;
+  padding: 16px 16px calc(60px + env(safe-area-inset-bottom));
   display: flex;
   flex-direction: column;
   gap: 12px;
+  box-sizing: border-box;
+}
+
+.skeleton-wrap {
+  width: 100%;
+  padding: 4px 0 20px;
+  box-sizing: border-box;
 }
 
 .transactions-list {

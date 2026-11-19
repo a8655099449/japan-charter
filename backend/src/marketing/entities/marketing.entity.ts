@@ -44,3 +44,16 @@ export interface Driver {
   status: 'active' | 'resting' | 'disabled'
   createdAt: string
 }
+
+export interface Banner {
+  id: string
+  title: string
+  subTitle?: string
+  imageUrl: string
+  tag?: string
+  sortOrder: number
+  isEnabled: boolean
+  richContent: string
+  createdAt: string
+  updatedAt: string
+}

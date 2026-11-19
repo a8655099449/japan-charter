@@ -159,7 +159,91 @@ japan-charter-admin/
 
 ---
 
-## 5. 质量保证与交付门禁 (Quality Gate & Commit Protocol)
+## 6. PC 端统一数据表格开发规范 (Unified Table Standard)
+
+### 6.1 核心铁律 (Red Lines)
+1. **强制使用统一表格组件**：
+   - 严禁在业务页面（`src/features/**`、`src/routes/**`）中直接手写原生 HTML `<table>` 或 shadcn `<Table>`、`<TableHeader>`、`<TableBody>`、`<TableRow>`、`<TableCell>` 等低层级标签。
+   - 所有数据展示、管理后台列表、弹窗内子表格**必须且只能使用 `@/components/common/unified-table` (或 `@/components/common` 中的 `UnifiedTable`)**。
+2. **统一视觉与交互体验**：
+   - **工具栏复合搜索**：通过 `searchKey` / `searchPlaceholder` 统一提供客户端/服务端关键字过滤；
+   - **多维筛选器**：通过 `filters` 声明式配置下拉选项；
+   - **斑马纹与悬浮响应**：组件内置 `hover:bg-muted/30` 与雅行日本极简灰阶主题；
+   - **空状态防呆**：无数据或搜索无匹配时自动渲染标准优雅空状态；
+   - **分页器全受控**：统一内置当前页、总页数、跳转按钮及 `[10, 20, 50]` 条数切换器，禁止各页面各写各的简陋分页；
+   - **卡片容器可选**：页面主表默认带卡片投影阴影（`cardWrapper={true}`），弹窗内嵌表格可设 `cardWrapper={false}` 紧凑嵌入。
+
+### 6.2 列定义与对齐排版强制规范
+| 列属性类型 | 对齐方式 (`align`) | 样式类推荐 (`className`) | 业务示例 |
+| :--- | :--- | :--- | :--- |
+| **基础文本/名称/标题** | 左对齐 (`left`，默认) | `font-medium text-foreground` | 线路标题、司机姓名、角色名称 |
+| **状态/徽章/类型标签** | 居中 (`center`) | `flex justify-center` | 启用/禁用 Badge、交易类型、审核状态 |
+| **金额/价格/数字资产** | **右对齐 (`right`)** | `font-mono text-right tabular-nums font-semibold` | ¥1,999、¥10,000、充值金额、余额 |
+| **时间/日期/单号/编码** | 居中或等宽左对齐 | `font-mono text-xs text-muted-foreground` | `2026-11-10 12:00:00`、`ORD-202611...` |
+| **行操作按钮列** | **固定右侧 (`right`)** | `text-right` | 查看详情、编辑、删除、更多下拉 |
+
+### 6.3 标准使用范式
+```tsx
+import { UnifiedTable, type UnifiedColumn } from '@/components/common'
+
+interface MemberItem {
+  id: string
+  name: string
+  balance: number
+  status: 'active' | 'frozen'
+}
+
+const columns: UnifiedColumn<MemberItem>[] = [
+  { header: '姓名', accessorKey: 'name' },
+  {
+    header: '账户余额',
+    align: 'right',
+    cell: (row) => <span className="font-mono font-semibold">¥{row.balance.toLocaleString()}</span>,
+  },
+  {
+    header: '状态',
+    align: 'center',
+    cell: (row) => <Badge variant={row.status === 'active' ? 'default' : 'secondary'}>{row.status}</Badge>,
+  },
+  {
+    header: '操作',
+    align: 'right',
+    cell: (row) => <Button size="sm" variant="ghost" onClick={() => handleEdit(row)}>编辑</Button>,
+  },
+]
+
+<UnifiedTable
+  title="会员资产列表"
+  description="全量尊享会员资产、余额及消费流水管控"
+  data={memberList}
+  columns={columns}
+  searchKey="name"
+  searchPlaceholder="搜索会员姓名 / 手机号..."
+  filters={[
+    {
+      key: 'status',
+      title: '账户状态',
+      options: [
+        { label: '正常', value: 'active' },
+        { label: '已冻结', value: 'frozen' },
+      ],
+    },
+  ]}
+  pagination={{
+    currentPage: page,
+    totalPages: Math.ceil(total / pageSize),
+    totalCount: total,
+    pageSize,
+    onPageChange: setPage,
+    onPageSizeChange: setPageSize,
+    pageSizeOptions: [10, 20, 50],
+  }}
+/>
+```
+
+---
+
+## 7. 质量保证与交付门禁 (Quality Gate & Commit Protocol)
 
 1. **类型安全与编译无错**：
    - 任何改动完成后，必须在终端执行 `pnpm build` (`tsc -b && vite build`)。

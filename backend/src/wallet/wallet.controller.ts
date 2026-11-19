@@ -112,6 +112,13 @@ export class WalletController {
     return this.walletService.getTransactions(userId)
   }
 
+  @Get('orders')
+  @ApiOperation({ summary: '中后台查询全量包车预约行程订单与调度状态' })
+  @ApiQuery({ name: 'userId', required: false, description: '用户ID，不传查全部' })
+  getCharterOrders(@Query('userId') userId?: string) {
+    return this.walletService.getCharterOrders(userId)
+  }
+
   @Post('recharge')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: '发起会员储值充值 (生成充值订单与微信收银台参数)' })
@@ -225,5 +232,31 @@ export class WalletController {
   @ApiOperation({ summary: '彻底删除/注销会员账号' })
   deleteMember(@Param('userId') userId: string) {
     return this.walletService.deleteMember(userId)
+  }
+
+  // ================= 邀请功能与会员绑定 =================
+  @Get('invite/profile')
+  @ApiOperation({ summary: '获取当前用户的邀请与绑定档案' })
+  @ApiQuery({ name: 'userId', required: false, description: '目标用户ID，缺省则为当前用户' })
+  getInviteProfile(@Query('userId') userId?: string) {
+    return this.walletService.getInviteProfile(userId || 'USR-ROOT')
+  }
+
+  @Get('invite/verify')
+  @ApiOperation({ summary: '校验邀请码真实性并检索邀请人身份' })
+  @ApiQuery({ name: 'code', required: true, description: '待验证的邀请码' })
+  verifyInviteCode(@Query('code') code: string) {
+    return this.walletService.verifyInviteCode(code)
+  }
+
+  @Post('invite/bind')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: '提交绑定邀请人成为会员' })
+  bindInviteCode(
+    @Body() body: { userId?: string; inviteCode: string; isRegistration?: boolean },
+    @Query('userId') queryUserId?: string,
+  ) {
+    const targetUserId = body?.userId || queryUserId || 'USR-ROOT'
+    return this.walletService.bindInviteCode(targetUserId, body.inviteCode, body?.isRegistration || false)
   }
 }

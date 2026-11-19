@@ -11,7 +11,20 @@
         <view class="swiper-city-badge">{{ product.destinationCity || '日本本岛' }}</view>
       </view>
 
-      <view class="detail-content" v-if="product.id">
+      <!-- 加载中与空状态 -->
+      <view class="state-container" v-if="loading">
+        <view class="loading-spinner"></view>
+        <text class="state-text">路线数据加载中...</text>
+      </view>
+      <view class="state-container" v-else-if="!product.id">
+        <text class="state-title">未查询到该路线信息</text>
+        <text class="state-sub">可能该路线已下架或链接参数不正确</text>
+        <view class="state-btn" @tap="goHome">
+          <text class="state-btn-text">返回精选路线</text>
+        </view>
+      </view>
+
+      <view class="detail-content" v-else>
         <!-- 2. 标题与核心信息 -->
         <view class="title-section">
           <view class="tag-row">
@@ -131,7 +144,7 @@
         <text class="btn-label">专属管家</text>
       </view>
       <view class="bar-book-btn" @tap="handleBook">
-        <text class="book-btn-text">立即预约包车 · ¥{{ Number(product.memberPrice || product.originalPrice).toLocaleString() }}</text>
+        <text class="book-btn-text">立即预约包车{{ displayBookPrice }}</text>
       </view>
     </view>
   </view>
@@ -140,17 +153,32 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
-import { productsApi } from '../../utils/api'
+import { productsApi, walletApi, authApi } from '../../utils/api'
 
 const productId = ref<string>('')
 const product = ref<any>({})
 const wallet = ref<any>({})
+const loading = ref<boolean>(true)
 const userDiscountRate = computed(() => {
   const r = Number(wallet.value?.discountRate)
   return !isNaN(r) && r > 0 && r < 1 ? r : 1.0
 })
 const hasUserDiscount = computed(() => userDiscountRate.value < 1.0)
 const userDiscountText = computed(() => wallet.value?.discountText || `${(userDiscountRate.value * 10).toFixed(1)}折`)
+
+// 底部按钮价格防呆与容错，杜绝 ¥NaN，并支持会员折后价联动
+const displayBookPrice = computed(() => {
+  const rawPrice = product.value?.memberPrice || product.value?.originalPrice
+  const num = Number(rawPrice)
+  if (rawPrice !== undefined && rawPrice !== null && !isNaN(num) && num > 0) {
+    if (hasUserDiscount.value) {
+      const discounted = Math.round(Number(product.value?.originalPrice || num) * userDiscountRate.value)
+      return ` · ¥${discounted.toLocaleString()}`
+    }
+    return ` · ¥${num.toLocaleString()}`
+  }
+  return ''
+})
 
 
 const linearConcierge = '/static/icons/concierge.png'
@@ -163,12 +191,14 @@ const galleryImages = computed(() => {
 })
 
 onLoad(async (query: any) => {
+  loading.value = true
   try {
     const u = authApi.getUser()
     const uid = u?.id || u?.username || 'USR-ROOT'
     const w = await walletApi.getWallet(uid)
     if (w) wallet.value = w
   } catch (e) {}
+
   if (query?.id) {
     productId.value = query.id
     try {
@@ -178,7 +208,11 @@ onLoad(async (query: any) => {
       }
     } catch (err) {
       console.error('获取线路详情失败:', err)
+    } finally {
+      loading.value = false
     }
+  } else {
+    loading.value = false
   }
 })
 
@@ -187,7 +221,18 @@ const openConcierge = () => {
 }
 
 const handleBook = () => {
+  if (!product.value?.id) {
+    uni.showToast({
+      title: '路线信息尚未加载完成',
+      icon: 'none'
+    })
+    return
+  }
   uni.navigateTo({ url: `/pages/booking/index?id=${product.value.id}` })
+}
+
+const goHome = () => {
+  uni.reLaunch({ url: '/pages/index/index' })
 }
 </script>
 
@@ -196,6 +241,7 @@ const handleBook = () => {
   display: flex;
   flex-direction: column;
   height: 100vh;
+  overflow: hidden;
   background: #FFFFFF;
   color: #111111;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", sans-serif;
@@ -205,6 +251,9 @@ const handleBook = () => {
 .detail-scroll {
   flex: 1;
   height: 0;
+  min-height: 0;
+  width: 100%;
+  box-sizing: border-box;
 }
 
 .swiper-wrap {
@@ -236,7 +285,9 @@ const handleBook = () => {
 }
 
 .detail-content {
-  padding: 16px 16px 90px;
+  padding: 16px 16px calc(90px + constant(safe-area-inset-bottom));
+  padding-bottom: calc(90px + constant(safe-area-inset-bottom));
+  padding-bottom: calc(90px + env(safe-area-inset-bottom));
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -509,15 +560,16 @@ const handleBook = () => {
   bottom: 0;
   left: 0;
   right: 0;
-  height: 56px;
   background: #FFFFFF;
   border-top: 1px solid #EBEBEA;
   display: flex;
   align-items: center;
-  padding: 0 16px;
+  padding: 10px 16px;
+  padding-bottom: calc(10px + constant(safe-area-inset-bottom));
+  padding-bottom: calc(10px + env(safe-area-inset-bottom));
   gap: 12px;
-  padding-bottom: constant(safe-area-inset-bottom);
-  padding-bottom: env(safe-area-inset-bottom);
+  box-sizing: border-box;
+  box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.05);
   z-index: 99;
 }
 
@@ -556,5 +608,56 @@ const handleBook = () => {
   font-size: 13px;
   font-weight: 700;
   color: #FFFFFF;
+}
+
+.state-container {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 60px 24px;
+  gap: 12px;
+}
+
+.loading-spinner {
+  width: 28px;
+  height: 28px;
+  border: 2px solid #E5E5E5;
+  border-top-color: #111111;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+.state-title {
+  font-size: 16px;
+  font-weight: 700;
+  color: #111111;
+}
+
+.state-sub {
+  font-size: 12px;
+  color: #888888;
+}
+
+.state-text {
+  font-size: 13px;
+  color: #666666;
+}
+
+.state-btn {
+  margin-top: 8px;
+  padding: 8px 20px;
+  background: #111111;
+  border-radius: 6px;
+}
+
+.state-btn-text {
+  font-size: 13px;
+  color: #FFFFFF;
+  font-weight: 600;
 }
 </style>

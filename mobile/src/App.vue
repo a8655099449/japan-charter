@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onLaunch, onShow, onHide } from "@dcloudio/uni-app";
 import { authApi } from "./utils/api";
+import "./utils/system";
 
 const BASE_URL = 'https://charter.kkjss.top/api';
 
@@ -9,18 +10,28 @@ onLaunch(async () => {
 
   // #ifdef MP-WEIXIN
   const token = uni.getStorageSync('auth_token');
-  if (token) {
+  const user = uni.getStorageSync('auth_user');
+  const userId = user?.userId || user?.id;
+
+  if (token && userId) {
     try {
       if (authApi && typeof authApi.getMe === 'function') {
-        await authApi.getMe();
+        const res = await authApi.getMe(userId);
+        if (res?.user) {
+          uni.setStorageSync('auth_user', res.user);
+        }
+        if (res?.member) {
+          uni.setStorageSync('auth_wallet', res.member);
+        }
       }
-      console.log("微信小程序本地凭据检验通过");
+      console.log("微信小程序本地凭据检验通过:", userId);
     } catch (e: any) {
-      if (!String(e?.message).includes('禁用')) {
-        execSilentLogin();
-      }
+      console.warn("会员凭据失效或用户已在后台被注销，清空会话并重新以游客身份登录:", e);
+      authApi.clearSession();
+      execSilentLogin();
     }
   } else {
+    authApi.clearSession();
     execSilentLogin();
   }
   // #endif
@@ -58,6 +69,9 @@ function execSilentLogin() {
           if (res && res.accessToken) {
             uni.setStorageSync('auth_token', res.accessToken);
             uni.setStorageSync('auth_user', res.user);
+            if (res.member) {
+              uni.setStorageSync('auth_wallet', res.member);
+            }
             console.log(
               "微信静默登录完成:",
               res.user?.userName,

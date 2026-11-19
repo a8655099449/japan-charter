@@ -16,7 +16,7 @@
           <view class="qrcode-wrapper" @tap="previewQrCode">
             <image
               class="qrcode-img"
-              :src="config.conciergeQrCode || 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=500&auto=format&fit=crop&q=80'"
+              :src="config.conciergeQrCode || 'https://charter.kkjss.top/storage/concierge/202610/1793156408995_cd1ec5bc82c5.png'"
               mode="aspectFit"
             />
             <text class="qrcode-tip">点击查看大图或长按保存二维码</text>
@@ -32,7 +32,7 @@
             </view>
             <view class="action-meta">
               <text class="action-k">管家微信号</text>
-              <text class="action-v">{{ config.conciergeWechat || 'japan_vip_charter' }}</text>
+              <text class="action-v">{{ config.conciergeWechat || 'kw-001' }}</text>
             </view>
             <view class="action-btn">
               <text class="action-btn-text">复制</text>
@@ -148,6 +148,7 @@ const linearPhone = '/static/icons/phone.png'
   display: flex;
   flex-direction: column;
   height: 100vh;
+  overflow: hidden;
   background: #F8F8F7;
   color: #111111;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", sans-serif;
@@ -157,6 +158,9 @@ const linearPhone = '/static/icons/phone.png'
 .concierge-scroll {
   flex: 1;
   height: 0;
+  min-height: 0;
+  width: 100%;
+  box-sizing: border-box;
 }
 
 .concierge-content {

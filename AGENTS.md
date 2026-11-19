@@ -141,5 +141,23 @@ japan-charter/
      - 行内微标/提示标：`14px` ~ `16px`。
    - 颜色严格遵循黑白灰及低饱和黑金配色体系，随容器文字颜色自动继承。
 
+---
+
+## 7. PC 端统一数据表格开发规范 (Unified Table Standard)
+
+1. **唯一官方表格组件**：
+   - PC 管理端（`pc/`）全站严禁散落手写底层 HTML `<table>` 或 shadcn `<Table>`、`<TableHeader>`、`<TableRow>`。
+   - 所有中台业务页面（商品列表、财务账单、营销配置、会员管理等）及弹窗内列表，**一律强制统一使用 `@/components/common` 中的 `UnifiedTable`**。
+2. **三合一标准化能力**：
+   - 自动包含：**复合搜索栏 (`searchKey`) + 多维下拉过滤 (`filters`) + 批量与自定义操作栏 (`toolbarActions`/`toolbarCustom`) + 标准空状态 (`EmptyState`) + 全受控带多档位切换分页器 (`pagination` with `pageSizeOptions: [10, 20, 50]`)**。
+3. **排版对齐红线 (Alignment Rules)**：
+   - 基础文本/主标题：**左对齐**；
+   - 状态/审核/标签/徽章：**居中对齐**；
+   - 金额/资产/价格/百分比：**强制右对齐 (`align: 'right'`) + 等宽数字 (`font-mono text-right tabular-nums`)**；
+   - 行操作列：**固定在最右列 (`align: 'right'`)**。
+4. **开发范式参考**：
+   - 详见 `pc/src/components/common/unified-table/README.md` 与 `pc/AGENTS.md` 第 6 节。
+
+
 
 

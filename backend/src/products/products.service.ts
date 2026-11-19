@@ -505,8 +505,13 @@ export class ProductsService {
 
   create(dto: CreateProductDto): ProductRoute {
     const isDiscount = dto.isMemberDiscount ?? true
-    const rate = dto.discountRate ?? 0.88
-    const memberPrice = isDiscount ? Math.round(dto.originalPrice * rate) : dto.originalPrice
+    const rate = dto.discountRate ?? 0.80
+    const calcPrice = (price: number, r: number, disc: boolean) => {
+      if (!disc) return price
+      const val = price * r
+      return val < 1 ? Number(val.toFixed(2)) : Math.round(val)
+    }
+    const memberPrice = calcPrice(dto.originalPrice, rate, isDiscount)
 
     const newProduct: ProductRoute = {
       id: `PRD-${Date.now().toString(36).toUpperCase()}`,
@@ -553,8 +558,13 @@ export class ProductsService {
     const current = this.products[idx]
     const originalPrice = dto.originalPrice ?? current.originalPrice
     const isDiscount = dto.isMemberDiscount ?? current.isMemberDiscount
-    const rate = dto.discountRate ?? current.discountRate
-    const memberPrice = isDiscount ? Math.round(originalPrice * rate) : originalPrice
+    const rate = dto.discountRate ?? current.discountRate ?? 0.80
+    const calcPrice = (price: number, r: number, disc: boolean) => {
+      if (!disc) return price
+      const val = price * r
+      return val < 1 ? Number(val.toFixed(2)) : Math.round(val)
+    }
+    const memberPrice = calcPrice(originalPrice, rate, isDiscount)
 
     this.products[idx] = {
       ...current,

@@ -4,6 +4,7 @@ export function request<T = any>(options: {
   url: string
   method?: 'GET' | 'POST' | 'PUT' | 'DELETE' | 'PATCH'
   data?: any
+  silent?: boolean
 }): Promise<T> {
   return new Promise((resolve, reject) => {
     uni.request({
@@ -36,14 +37,16 @@ export function request<T = any>(options: {
               showCancel: false,
               confirmText: '我知道了',
             })
-          } else {
+          } else if (!options.silent) {
             uni.showToast({ title: tip, icon: 'none' })
           }
           reject(res.data)
         }
       },
       fail: (err) => {
-        uni.showToast({ title: '网络连接异常，请检查网络', icon: 'none' })
+        if (!options.silent) {
+          uni.showToast({ title: '网络连接异常，请检查网络', icon: 'none' })
+        }
         reject(err)
       },
     })
@@ -57,6 +60,8 @@ export const marketingApi = {
   getDrivers: (featuredOnly: boolean = false) =>
     request<any[]>({ url: `/marketing/drivers${featuredOnly ? '?featuredOnly=true' : ''}` }),
   getDriverById: (id: string) => request<any>({ url: `/marketing/drivers/${id}` }),
+  getBanners: () => request<any[]>({ url: '/marketing/banners' }),
+  getBannerById: (id: string) => request<any>({ url: `/marketing/banners/${id}` }),
 }
 
 // 2. 包车线路与货架商品接口
@@ -93,6 +98,7 @@ export const authApi = {
     password: string
     nickname?: string
     avatar?: string
+    inviteCode?: string
   }) =>
     request<{ success: boolean; message: string; accessToken: string; user: any; member: any }>({
       url: '/auth/register-email',
@@ -134,9 +140,10 @@ export const authApi = {
       data,
     }),
 
-  getMe: (userId?: string) =>
+  getMe: (userId?: string, silent: boolean = true) =>
     request<{ user: any; member: any }>({
-      url: `/auth/me${userId ? `?userId=${userId}` : ''}`,
+      url: `/auth/me${userId ? `?userId=${encodeURIComponent(userId)}` : ''}`,
+      silent,
     }),
 
   wechatSilentLogin: (code: string) =>
@@ -163,15 +170,19 @@ export const authApi = {
   clearSession: () => {
     uni.removeStorageSync('auth_token')
     uni.removeStorageSync('auth_user')
+    uni.removeStorageSync('auth_wallet')
   },
 }
 
 // 4. 会员钱包与储值充值/扣减接口
 export const walletApi = {
   getTiers: () => request<any[]>({ url: '/wallet/tiers' }),
+  getDiscountTiers: () => request<any[]>({ url: '/wallet/discount-tiers' }),
   getWallet: (userId?: string) => request<any>({ url: `/wallet?userId=${userId || 'USR-ROOT'}` }),
   getTransactions: (userId?: string) =>
     request<any[]>({ url: `/wallet/transactions?userId=${userId || 'USR-ROOT'}` }),
+  getCharterOrders: (userId?: string) =>
+    request<any[]>({ url: `/wallet/orders${userId ? `?userId=${encodeURIComponent(userId)}` : ''}` }),
   createRecharge: (
     data: {
       tierId?: string
@@ -195,6 +206,48 @@ export const walletApi = {
     },
     userId?: string
   ) => request<any>({ url: `/wallet/deduct?userId=${userId || 'USR-ROOT'}`, method: 'POST', data }),
+
+  // 邀请机制与会员专属绑定
+  getInviteProfile: (userId?: string) =>
+    request<{
+      userId: string
+      userName: string
+      vipCardNo: string
+      tierName: string
+      myInviteCode: string
+      inviteCount: number
+      hasBound: boolean
+      inviter: {
+        userId?: string
+        name: string
+        tierName?: string
+        inviteCode: string
+        invitedAt?: string
+      } | null
+    }>({ url: `/wallet/invite/profile?userId=${userId || 'USR-ROOT'}` }),
+
+  verifyInviteCode: (code: string) =>
+    request<{
+      valid: boolean
+      inviteCode?: string
+      inviterId?: string
+      inviterName?: string
+      tierName?: string
+      vipCardNo?: string
+      message?: string
+    }>({ url: `/wallet/invite/verify?code=${encodeURIComponent(code)}` }),
+
+  bindInviteCode: (data: { inviteCode: string; userId?: string }) =>
+    request<{
+      success: boolean
+      message: string
+      inviter: {
+        name: string
+        tierName?: string
+        inviteCode: string
+        invitedAt?: string
+      }
+    }>({ url: `/wallet/invite/bind?userId=${data.userId || 'USR-ROOT'}`, method: 'POST', data }),
 }
 
 // 5. 真实文件与图片上传接口 (支持头像与业务图片直传)
@@ -234,4 +287,17 @@ export const uploadApi = {
       })
     })
   },
+}
+
+// 6. 系统与会员消息通知接口
+export const messagesApi = {
+  getMessages: (userId?: string) =>
+    request<any[]>({ url: `/messages?userId=${userId || 'USR-ROOT'}` }),
+  markAsRead: (id: string) =>
+    request<{ success: boolean }>({ url: `/messages/${id}/read`, method: 'PATCH' }),
+  markAllAsRead: (userId?: string) =>
+    request<{ success: boolean; updatedCount: number }>({
+      url: `/messages/mark-all-read?userId=${userId || 'USR-ROOT'}`,
+      method: 'POST',
+    }),
 }

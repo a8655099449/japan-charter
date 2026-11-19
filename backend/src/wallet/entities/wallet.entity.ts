@@ -60,6 +60,18 @@ export interface WalletItem {
 
   nextDiscountTier?: any // 距离下一档位信息
 
+  inviteCode?: string // 专属唯一邀请码 (如 MYB-8820)
+
+  inviterId?: string // 绑定的邀请人用户ID
+
+  inviterName?: string // 绑定的邀请人姓名
+
+  inviterCode?: string // 绑定的邀请人专属邀请码
+
+  invitedAt?: string // 绑定成为会员的时间
+
+  inviteCount?: number // 成功邀请的好友总数
+
   updatedAt: string
 
 }
@@ -111,6 +123,7 @@ export interface WalletTransaction {
   type: TransactionType
 
   title: string
+  serviceTitle?: string
 
   amount: number // 实际发生金额 (充值为正, 消费为负)
 

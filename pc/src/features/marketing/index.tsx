@@ -1,4 +1,5 @@
-import { useState, useEffect } from 'react'
+import { RichTextEditor } from '@/components/rich-text-editor'
+import { useState, useEffect, useMemo } from 'react'
 import { Header } from '@/components/layout/header'
 import { Main } from '@/components/layout/main'
 import { ProfileDropdown } from '@/components/profile-dropdown'
@@ -31,13 +32,14 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table'
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+} from '@/components/ui/sheet'
+import { UnifiedTable, type UnifiedColumn } from '@/components/common'
 import {
   Megaphone,
   ShieldCheck,
@@ -50,9 +52,10 @@ import {
   Edit,
   Save,
   Star,
-  Video,
   CheckCircle2,
   AlertCircle,
+  Images,
+  Smartphone,
 } from 'lucide-react'
 import { ImageUpload } from '@/components/common/image-uploader'
 import { VideoUpload } from '@/components/common/video-uploader'
@@ -128,6 +131,121 @@ export function MarketingManagement() {
     sortOrder: 1,
     isEnabled: true,
   })
+
+
+  // 6. 首页轮播图状态
+  const [banners, setBanners] = useState<any[]>([])
+  const [isBannerModalOpen, setIsBannerModalOpen] = useState(false)
+  const [editingBanner, setEditingBanner] = useState<any>(null)
+  const [bannerForm, setBannerForm] = useState<any>({
+    title: '',
+    subTitle: '',
+    imageUrl: '',
+    tag: '官方认证',
+    sortOrder: 1,
+    isEnabled: true,
+    richContent: '',
+  })
+
+  const loadBanners = async () => {
+    try {
+      const res = await marketingApi.getAdminBanners()
+      if (Array.isArray(res)) {
+        setBanners(res)
+      }
+    } catch (err) {
+      console.error('加载轮播图失败:', err)
+    }
+  }
+
+  const handleOpenBannerModal = (b?: any) => {
+    if (b) {
+      setEditingBanner(b)
+      setBannerForm({
+        title: b.title,
+        subTitle: b.subTitle || '',
+        imageUrl: b.imageUrl,
+        tag: b.tag || '官方认证',
+        sortOrder: b.sortOrder || 1,
+        isEnabled: b.isEnabled !== false,
+        richContent: b.richContent || '',
+      })
+    } else {
+      setEditingBanner(null)
+      setBannerForm({
+        title: '',
+        subTitle: '',
+        imageUrl: '',
+        tag: '官方认证',
+        sortOrder: (banners.length || 0) + 1,
+        isEnabled: true,
+        richContent: `<div style="font-size: 15px; line-height: 1.8; color: #333333;">
+  <h2 style="font-size: 20px; font-weight: 700; color: #111111; margin-bottom: 12px; border-left: 4px solid #D4AF37; padding-left: 10px;">尊贵私享 · 官方服务保障</h2>
+  <p style="margin-bottom: 14px;">欢迎了解雅行日本 VIP 私享专车服务，我们为您提供全日本国交省正规营运绿牌商业车队保障，全程配备中日双语金牌司导与 1对1 专属出行管家。</p>
+  <div style="background: #F8F8F7; border-radius: 10px; padding: 14px; margin: 16px 0; border: 1px solid #ECECEC;">
+    <h3 style="font-size: 16px; font-weight: 600; color: #111111; margin-bottom: 8px;">核心亮点：</h3>
+    <ul style="padding-left: 20px; margin: 0; color: #555555;">
+      <li style="margin-bottom: 6px;">100% 官方正规客运绿牌，绝无非法白牌扣车风险</li>
+      <li style="margin-bottom: 6px;">全车座席配备法定高额乘客意外伤害责任保险</li>
+      <li>成田/羽田/关西机场专属快速礼遇与航班免费守候</li>
+    </ul>
+  </div>
+  <p>如需定制个性化行程或咨询包车路线，请随时联系您的专属旅行管家。</p>
+</div>`,
+      })
+    }
+    setIsBannerModalOpen(true)
+  }
+
+  const handleSaveBanner = async () => {
+    if (!bannerForm.title) {
+      notify('请输入轮播图标题', 'error')
+      return
+    }
+    if (!bannerForm.imageUrl) {
+      notify('请上传轮播图封面图片', 'error')
+      return
+    }
+    setLoading(true)
+    try {
+      if (editingBanner) {
+        await marketingApi.updateBanner(editingBanner.id, bannerForm)
+        notify('轮播图及图文详情更新成功！')
+      } else {
+        await marketingApi.createBanner(bannerForm)
+        notify('新增轮播图成功！')
+      }
+      setIsBannerModalOpen(false)
+      await loadBanners()
+    } catch (err: any) {
+      notify('保存失败: ' + err.message, 'error')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const handleDeleteBanner = async (id: string) => {
+    if (!confirm('确定要删除该轮播图吗？')) return
+    try {
+      await marketingApi.deleteBanner(id)
+      notify('轮播图删除成功')
+      await loadBanners()
+    } catch (err: any) {
+      notify('删除失败: ' + err.message, 'error')
+    }
+  }
+
+  const handleToggleBanner = async (id: string) => {
+    try {
+      await marketingApi.toggleBanner(id)
+      await loadBanners()
+      notify('已更新轮播图启用状态')
+    } catch (err: any) {
+      notify('切换状态失败: ' + err.message, 'error')
+    }
+  }
+
+
 
   const loadDiscountTiers = async () => {
     try {
@@ -254,16 +372,18 @@ export function MarketingManagement() {
   const loadData = async () => {
     setLoading(true)
     try {
-      const [cfg, cats, drvs, trs] = await Promise.all([
+      const [cfg, cats, drvs, trs, bnrs] = await Promise.all([
         marketingApi.getConfig(),
         marketingApi.getCategories(),
         marketingApi.getDrivers(),
         walletApi.getAdminTiers(),
+        marketingApi.getAdminBanners(),
       ])
       if (cfg) setConfig(cfg)
       if (cats) setCategories(cats)
       if (drvs) setDrivers(drvs)
       if (trs) setTiers(trs)
+      if (Array.isArray(bnrs)) setBanners(bnrs)
     } catch (err: any) {
       notify('获取营销配置数据失败: ' + err.message, 'error')
     } finally {
@@ -273,6 +393,8 @@ export function MarketingManagement() {
 
   useEffect(() => {
     loadData()
+    loadBanners()
+    loadDiscountTiers()
   }, [])
 
   // 保存全局配置 (品牌/宣传片)
@@ -521,6 +643,140 @@ export function MarketingManagement() {
     }
   }
 
+  const categoryColumns = useMemo<UnifiedColumn<any>[]>(
+    () => [
+      { key: 'sortOrder', title: '排序权重', width: 120, className: 'font-mono' },
+      { key: 'name', title: '分类名称', className: 'font-medium' },
+      {
+        key: 'code',
+        title: '分类代码',
+        render: (_val, cat) => (
+          <Badge variant="outline" className="font-mono">
+            {cat.code}
+          </Badge>
+        ),
+      },
+      {
+        key: 'isEnabled',
+        title: '状态',
+        render: (_val, cat) =>
+          cat.isEnabled ? (
+            <Badge variant="default" className="bg-green-600">
+              启用中
+            </Badge>
+          ) : (
+            <Badge variant="secondary">已隐藏</Badge>
+          ),
+      },
+      {
+        key: 'actions',
+        title: '操作',
+        align: 'right',
+        render: (_val, cat) => (
+          <div className="flex items-center justify-end space-x-1">
+            <Button variant="ghost" size="sm" onClick={() => handleOpenCategoryModal(cat)}>
+              编辑
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="text-destructive"
+              onClick={() => handleDeleteCategory(cat.id)}
+            >
+              删除
+            </Button>
+          </div>
+        ),
+      },
+    ],
+    []
+  )
+
+  const discountTierColumns = useMemo<UnifiedColumn<any>[]>(
+    () => [
+      { key: 'sortOrder', title: '排序', width: 80, className: 'font-mono text-xs' },
+      { key: 'name', title: '档位名称', className: 'font-semibold text-sm' },
+      {
+        key: 'minRechargeAmount',
+        title: '充值达标门槛 (元)',
+        render: (_val, tier) => (
+          <span className="font-mono text-sm font-bold text-foreground">
+            ¥{Number(tier.minRechargeAmount || 0).toLocaleString()}
+          </span>
+        ),
+      },
+      {
+        key: 'discount',
+        title: '会员专享折扣',
+        render: (_val, tier) => (
+          <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-primary/10 text-primary font-bold text-xs">
+            {(Number(tier.discount) * 10).toFixed(1)} 折
+            <span className="text-[10px] text-muted-foreground font-normal">
+              ({Number(tier.discount)})
+            </span>
+          </div>
+        ),
+      },
+      {
+        key: 'badge',
+        title: '徽标标签',
+        render: (_val, tier) =>
+          tier.badge ? (
+            <Badge variant="secondary" className="text-xs">
+              {tier.badge}
+            </Badge>
+          ) : (
+            <span className="text-muted-foreground text-xs">-</span>
+          ),
+      },
+      {
+        key: 'description',
+        title: '权益与规则说明',
+        className: 'text-xs text-muted-foreground max-w-xs truncate',
+        render: (_val, tier) => tier.description || '累计充值达标享受专享折扣立减',
+      },
+      {
+        key: 'isEnabled',
+        title: '状态',
+        align: 'center',
+        width: 100,
+        render: (_val, tier) => (
+          <Switch
+            checked={tier.isEnabled !== false}
+            onCheckedChange={() => handleToggleDiscountTier(tier.id)}
+          />
+        ),
+      },
+      {
+        key: 'actions',
+        title: '操作',
+        align: 'right',
+        width: 120,
+        render: (_val, tier) => (
+          <div className="flex items-center justify-end gap-1">
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={() => handleEditDiscountTier(tier)}
+              className="h-7 w-7"
+            >
+              <Edit className="h-3.5 w-3.5" />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={() => handleDeleteDiscountTier(tier.id, tier.name)}
+              className="h-7 w-7 text-destructive hover:text-destructive"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+            </Button>
+          </div>
+        ),
+      },
+    ],
+    []
+  )
+
   return (
     <>
       <Header fixed>
@@ -558,9 +814,9 @@ export function MarketingManagement() {
                 <ShieldCheck className="h-4 w-4" />
                 品牌与管家
               </TabsTrigger>
-              <TabsTrigger value="media" className="flex items-center gap-2">
-                <Video className="h-4 w-4" />
-                官方宣传大片
+              <TabsTrigger value="banners" className="flex items-center gap-2">
+                <Images className="h-4 w-4" />
+                首页轮播图设置
               </TabsTrigger>
               <TabsTrigger value="drivers" className="flex items-center gap-2">
                 <UserCheck className="h-4 w-4" />
@@ -682,93 +938,107 @@ export function MarketingManagement() {
             </Card>
           </TabsContent>
 
-          {/* ================= Tab 2: 官方宣传大片 ================= */}
-          <TabsContent value="media">
+          {/* ================= Tab 2: 首页轮播图设置 ================= */}
+          <TabsContent value="banners">
             <Card>
-              <CardHeader>
+              <CardHeader className="flex flex-row items-center justify-between pb-3">
                 <div>
-                  <CardTitle className="text-base font-semibold">官方宣传大片与安全承诺管理</CardTitle>
+                  <CardTitle className="text-base font-semibold">首页轮播图与图文详情配置</CardTitle>
                   <CardDescription>
-                    配置移动端首页的宣传视频封面、高清视频直链以及点击弹出的资质与安全说明。
+                    配置移动端首页核心展示的轮播图横幅，支持配置多个轮播项、启用状态开关、排序，点击后可跳转至专属图文详情页（支持富文本排版）。
                   </CardDescription>
                 </div>
+                <Button onClick={() => handleOpenBannerModal()} size="sm" className="gap-1.5">
+                  <Plus className="h-4 w-4" />
+                  添加轮播图
+                </Button>
               </CardHeader>
-              <CardContent className="space-y-5">
-                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                  <div className="space-y-2">
-                    <label className="text-xs font-semibold text-muted-foreground">视频主标题</label>
-                    <Input
-                      value={config.videoTitle || ''}
-                      onChange={(e) => setConfig({ ...config, videoTitle: e.target.value })}
-                      placeholder="【官方】正规绿牌营运车队实景视频"
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <label className="text-xs font-semibold text-muted-foreground">视频副标 / 亮点</label>
-                    <Input
-                      value={config.videoSub || ''}
-                      onChange={(e) => setConfig({ ...config, videoSub: e.target.value })}
-                      placeholder="丰田埃尔法 / 海狮 VIP 商务车实拍 · 拒绝非法白牌"
-                    />
-                  </div>
-                </div>
+              <CardContent>
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+                  {banners.map((b) => (
+                    <div
+                      key={b.id}
+                      className="group relative flex flex-col justify-between overflow-hidden rounded-xl border bg-card shadow-sm transition hover:shadow-md"
+                    >
+                      {/* 16:9 封面预览 */}
+                      <div className="relative aspect-video w-full overflow-hidden bg-muted">
+                        <img
+                          src={b.imageUrl}
+                          alt={b.title}
+                          className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+                        />
+                        <div className="absolute left-2.5 top-2.5 flex items-center gap-1.5">
+                          {b.tag && (
+                            <Badge className="bg-black/75 text-[10px] text-amber-300 backdrop-blur-sm">
+                              {b.tag}
+                            </Badge>
+                          )}
+                          <Badge variant="secondary" className="bg-black/60 text-[10px] text-white backdrop-blur-sm">
+                            序号 #{b.sortOrder}
+                          </Badge>
+                        </div>
+                        <div className="absolute right-2.5 top-2.5">
+                          <Badge
+                            className={
+                              b.isEnabled !== false
+                                ? 'bg-emerald-500/90 text-white text-[10px]'
+                                : 'bg-rose-500/90 text-white text-[10px]'
+                            }
+                          >
+                            {b.isEnabled !== false ? '已展示' : '已停用'}
+                          </Badge>
+                        </div>
+                      </div>
 
-                <div className="space-y-3 rounded-lg border p-4 bg-muted/20">
-                  <VideoUpload
-                    value={config.videoUrl || ''}
-                    onChange={(url) => setConfig({ ...config, videoUrl: url })}
-                    folder="video"
-                    placeholder="点击或拖拽上传车队官方宣传大片视频 (MP4 / MOV / WebM，最大 300MB)"
-                    onDurationDetected={(duration) => {
-                      if (!config.videoDuration || config.videoDuration === '00:00' || config.videoDuration === '01:28') {
-                        setConfig((prev: any) => ({ ...prev, videoDuration: duration }))
-                      }
-                    }}
-                  />
-                  <div className="flex items-center gap-3 pt-1">
-                    <label className="text-xs font-semibold text-muted-foreground shrink-0">视频时长标注：</label>
-                    <Input
-                      value={config.videoDuration || ''}
-                      onChange={(e) => setConfig({ ...config, videoDuration: e.target.value })}
-                      placeholder="01:28"
-                      className="max-w-[130px] text-xs h-8"
-                    />
-                    <span className="text-[11px] text-muted-foreground">
-                      (上传视频后会自动侦测并填入时长，亦可手动修改)
-                    </span>
-                  </div>
-                </div>
+                      {/* 文本内容与操作栏 */}
+                      <div className="flex flex-1 flex-col justify-between p-4">
+                        <div className="space-y-1">
+                          <h4 className="line-clamp-1 font-bold text-sm leading-snug">{b.title}</h4>
+                          <p className="line-clamp-2 text-xs text-muted-foreground">
+                            {b.subTitle || '暂无副标题描述'}
+                          </p>
+                        </div>
 
-                <div className="space-y-2">
-                  <label className="text-xs font-semibold text-muted-foreground">宣传片封面大图 (16:9)</label>
-                  <ImageUpload
-                    value={config.videoCover || ''}
-                    onChange={(url) => setConfig({ ...config, videoCover: url })}
-                    folder="video"
-                    aspectRatio="video"
-                    placeholder="点击或拖拽上传宣传片大屏封面"
-                  />
-                </div>
+                        <div className="mt-4 flex items-center justify-between border-t pt-3">
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs text-muted-foreground">首页展示:</span>
+                            <Switch
+                              checked={b.isEnabled !== false}
+                              onCheckedChange={() => handleToggleBanner(b.id)}
+                            />
+                          </div>
 
-                <div className="border-t pt-4 space-y-4">
-                  <h3 className="text-sm font-semibold">弹窗资质与服务保障说明 (富文本/文案)</h3>
-                  <div className="space-y-2">
-                    <label className="text-xs font-semibold text-muted-foreground">弹窗标题</label>
-                    <Input
-                      value={config.popupNoticeTitle || ''}
-                      onChange={(e) => setConfig({ ...config, popupNoticeTitle: e.target.value })}
-                      placeholder="日本国交省许可绿牌车队 · 品质保证"
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <label className="text-xs font-semibold text-muted-foreground">弹窗核心保障文案</label>
-                    <Textarea
-                      rows={4}
-                      value={config.popupNoticeContent || ''}
-                      onChange={(e) => setConfig({ ...config, popupNoticeContent: e.target.value })}
-                      placeholder="我们全车队均持有日本国土交通省正式核发的绿牌旅客运输营运资质..."
-                    />
-                  </div>
+                          <div className="flex items-center gap-1">
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className="h-8 gap-1 text-xs"
+                              onClick={() => handleOpenBannerModal(b)}
+                            >
+                              <Edit className="h-3.5 w-3.5" />
+                              编辑图文
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="h-8 text-xs text-destructive hover:bg-destructive/10"
+                              onClick={() => handleDeleteBanner(b.id)}
+                              title="删除轮播图"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </Button>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                  {banners.length === 0 && (
+                    <div className="col-span-full flex flex-col items-center justify-center rounded-xl border border-dashed p-10 text-center">
+                      <Images className="h-10 w-10 text-muted-foreground/60 mb-2" />
+                      <p className="text-sm font-medium">暂无首页轮播图配置</p>
+                      <p className="text-xs text-muted-foreground mt-1">点击右上角“添加轮播图”创建新轮播</p>
+                    </div>
+                  )}
                 </div>
               </CardContent>
             </Card>
@@ -872,72 +1142,20 @@ export function MarketingManagement() {
 
           {/* ================= Tab 4: 目的地分类标签 ================= */}
           <TabsContent value="categories">
-            <Card>
-              <CardHeader className="flex flex-row items-center justify-between pb-3">
-                <div>
-                  <CardTitle className="text-base font-semibold">目的地导航分类管理</CardTitle>
-                  <CardDescription>
-                    配置移动端首页的城市快捷分类按钮，如“富士山·箱根”、“关西·京都奈良”等。
-                  </CardDescription>
-                </div>
-                <Button onClick={() => handleOpenCategoryModal()} size="sm" className="gap-1.5">
+            <UnifiedTable
+              title="目的地导航分类管理"
+              description="配置移动端首页的城市快捷分类按钮，如“富士山·箱根”、“关西·京都奈良”等。"
+              extraActions={
+                <Button onClick={() => handleOpenCategoryModal()} size="sm" className="gap-1.5 h-9">
                   <Plus className="h-4 w-4" />
                   新增分类标签
                 </Button>
-              </CardHeader>
-              <CardContent>
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead className="w-[120px]">排序权重</TableHead>
-                      <TableHead>分类名称</TableHead>
-                      <TableHead>分类代码</TableHead>
-                      <TableHead>状态</TableHead>
-                      <TableHead className="text-right">操作</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {categories.map((cat) => (
-                      <TableRow key={cat.id}>
-                        <TableCell className="font-mono">{cat.sortOrder}</TableCell>
-                        <TableCell className="font-medium">{cat.name}</TableCell>
-                        <TableCell>
-                          <Badge variant="outline" className="font-mono">
-                            {cat.code}
-                          </Badge>
-                        </TableCell>
-                        <TableCell>
-                          {cat.isEnabled ? (
-                            <Badge variant="default" className="bg-green-600">
-                              启用中
-                            </Badge>
-                          ) : (
-                            <Badge variant="secondary">已隐藏</Badge>
-                          )}
-                        </TableCell>
-                        <TableCell className="text-right space-x-1">
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => handleOpenCategoryModal(cat)}
-                          >
-                            编辑
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            className="text-destructive"
-                            onClick={() => handleDeleteCategory(cat.id)}
-                          >
-                            删除
-                          </Button>
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </CardContent>
-            </Card>
+              }
+              columns={categoryColumns}
+              data={categories}
+              pagination={false}
+              emptyText="暂无分类数据"
+            />
           </TabsContent>
           {/* ================= Tab 5: 会员储值尊享档位配置 ================= */}
           <TabsContent value="tiers">
@@ -1061,103 +1279,21 @@ export function MarketingManagement() {
               </CardContent>
             </Card>
 
-            <Card>
-              <CardHeader className="flex flex-row items-center justify-between pb-3">
-                <div>
-                  <CardTitle className="text-base font-semibold">充值折扣阶梯列表</CardTitle>
-                  <CardDescription className="text-xs">
-                    设置会员历史累计充值门槛与对应的全单折扣比率
-                  </CardDescription>
-                </div>
-                <Button onClick={handleAddDiscountTier} size="sm" className="flex items-center gap-1.5">
+            <UnifiedTable
+              title="充值折扣阶梯列表"
+              description="设置会员历史累计充值门槛与对应的全单折扣比率"
+              extraActions={
+                <Button onClick={handleAddDiscountTier} size="sm" className="flex items-center gap-1.5 h-9">
                   <Plus className="h-4 w-4" />
                   添加折扣档位
                 </Button>
-              </CardHeader>
-              <CardContent>
-                <div className="rounded-md border">
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead className="w-16">排序</TableHead>
-                        <TableHead>档位名称</TableHead>
-                        <TableHead>充值达标门槛 (元)</TableHead>
-                        <TableHead>会员专享折扣</TableHead>
-                        <TableHead>徽标标签</TableHead>
-                        <TableHead>权益与规则说明</TableHead>
-                        <TableHead className="w-24 text-center">状态</TableHead>
-                        <TableHead className="w-28 text-right">操作</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {discountTiers.length === 0 ? (
-                        <TableRow>
-                          <TableCell colSpan={8} className="text-center py-8 text-muted-foreground text-xs">
-                            暂未配置任何充值折扣档位，点击右上角「添加折扣档位」开始配置
-                          </TableCell>
-                        </TableRow>
-                      ) : (
-                        discountTiers.map((tier) => (
-                          <TableRow key={tier.id}>
-                            <TableCell className="font-mono text-xs">{tier.sortOrder || 1}</TableCell>
-                            <TableCell className="font-semibold text-sm">{tier.name}</TableCell>
-                            <TableCell className="font-mono text-sm font-bold text-foreground">
-                              ¥{Number(tier.minRechargeAmount || 0).toLocaleString()}
-                            </TableCell>
-                            <TableCell>
-                              <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-primary/10 text-primary font-bold text-xs">
-                                {(Number(tier.discount) * 10).toFixed(1)} 折
-                                <span className="text-[10px] text-muted-foreground font-normal">
-                                  ({Number(tier.discount)})
-                                </span>
-                              </div>
-                            </TableCell>
-                            <TableCell>
-                              {tier.badge ? (
-                                <Badge variant="secondary" className="text-xs">
-                                  {tier.badge}
-                                </Badge>
-                              ) : (
-                                <span className="text-muted-foreground text-xs">-</span>
-                              )}
-                            </TableCell>
-                            <TableCell className="text-xs text-muted-foreground max-w-xs truncate">
-                              {tier.description || '累计充值达标享受专享折扣立减'}
-                            </TableCell>
-                            <TableCell className="text-center">
-                              <Switch
-                                checked={tier.isEnabled !== false}
-                                onCheckedChange={() => handleToggleDiscountTier(tier.id)}
-                              />
-                            </TableCell>
-                            <TableCell className="text-right">
-                              <div className="flex items-center justify-end gap-1">
-                                <Button
-                                  variant="ghost"
-                                  size="icon"
-                                  onClick={() => handleEditDiscountTier(tier)}
-                                  className="h-7 w-7"
-                                >
-                                  <Edit className="h-3.5 w-3.5" />
-                                </Button>
-                                <Button
-                                  variant="ghost"
-                                  size="icon"
-                                  onClick={() => handleDeleteDiscountTier(tier.id, tier.name)}
-                                  className="h-7 w-7 text-destructive hover:text-destructive"
-                                >
-                                  <Trash2 className="h-3.5 w-3.5" />
-                                </Button>
-                              </div>
-                            </TableCell>
-                          </TableRow>
-                        ))
-                      )}
-                    </TableBody>
-                  </Table>
-                </div>
-              </CardContent>
-            </Card>
+              }
+              columns={discountTierColumns}
+              data={discountTiers}
+              pagination={false}
+              emptyText="暂未配置任何充值折扣档位"
+              emptyDescription="点击右上角「添加折扣档位」开始配置"
+            />
           </TabsContent>
 
         </Tabs>
@@ -1542,6 +1678,218 @@ export function MarketingManagement() {
             </DialogFooter>
           </DialogContent>
         </Dialog>
+
+
+      {/* ================= 轮播图与富文本图文详情编辑侧边抽屉 (大视口双栏编排) ================= */}
+      <Sheet open={isBannerModalOpen} onOpenChange={setIsBannerModalOpen}>
+        <SheetContent
+          side="right"
+          className="w-full sm:max-w-none md:max-w-none w-[94vw] lg:w-[88vw] xl:w-[85vw] max-w-[1400px] h-full p-0 flex flex-col gap-0 shadow-2xl border-l bg-background"
+        >
+          {/* 抽屉顶部标头 */}
+          <SheetHeader className="px-6 py-4 border-b flex-shrink-0 bg-muted/20">
+            <div className="flex items-center justify-between pr-8">
+              <div>
+                <SheetTitle className="flex items-center gap-2 text-lg font-bold">
+                  <Images className="h-5 w-5 text-primary" />
+                  {editingBanner ? '编辑首页轮播图与图文详情' : '添加首页轮播图与图文详情'}
+                </SheetTitle>
+                <SheetDescription className="mt-1 text-xs text-muted-foreground">
+                  配置轮播图基础卡片信息并在专业富文本编辑器中编排图文详情。右侧提供 375px 移动端真机高保真动态实时渲染。
+                </SheetDescription>
+              </div>
+              <Badge variant="outline" className="text-xs px-2.5 py-1 bg-background">
+                {editingBanner ? `当前编辑: ${editingBanner.id}` : '新建轮播图目'}
+              </Badge>
+            </div>
+          </SheetHeader>
+
+          {/* 抽屉主体：左侧表单与富文本，右侧固定手机真机预览 */}
+          <div className="flex-1 overflow-hidden grid grid-cols-1 lg:grid-cols-12">
+            {/* 左侧可滚动编辑区 (7 / 12) */}
+            <div className="lg:col-span-7 xl:col-span-8 overflow-y-auto p-6 space-y-6">
+              {/* 1. 基础配置卡片 */}
+              <div className="bg-card rounded-xl border p-5 space-y-4 shadow-xs">
+                <div className="flex items-center justify-between border-b pb-3">
+                  <span className="text-sm font-bold flex items-center gap-2">
+                    <span className="w-2 h-2 rounded-full bg-primary"></span>
+                    轮播卡片基本信息
+                  </span>
+                  <span className="text-xs text-muted-foreground">
+                    用于移动端首页顶部横幅轮播展示
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                  <div className="space-y-1.5 md:col-span-2">
+                    <label className="text-xs font-semibold text-muted-foreground">轮播图主标题 *</label>
+                    <Input
+                      value={bannerForm.title}
+                      onChange={(e) => setBannerForm({ ...bannerForm, title: e.target.value })}
+                      placeholder="例如：【官方旗舰】日本国交省正规绿牌营运车队全景实录"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-semibold text-muted-foreground">角标标签 (可选)</label>
+                    <Input
+                      value={bannerForm.tag}
+                      onChange={(e) => setBannerForm({ ...bannerForm, tag: e.target.value })}
+                      placeholder="例如：官方认证 / 私享定制"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                  <div className="space-y-1.5 md:col-span-2">
+                    <label className="text-xs font-semibold text-muted-foreground">轮播图副标 / 宣传语</label>
+                    <Input
+                      value={bannerForm.subTitle}
+                      onChange={(e) => setBannerForm({ ...bannerForm, subTitle: e.target.value })}
+                      placeholder="例如：100% 官方合规商业绿牌 · 尊贵私享出行保障"
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-semibold text-muted-foreground">展示排序</label>
+                      <Input
+                        type="number"
+                        value={bannerForm.sortOrder}
+                        onChange={(e) => setBannerForm({ ...bannerForm, sortOrder: Number(e.target.value) })}
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-semibold text-muted-foreground">首页展示</label>
+                      <div className="pt-2">
+                        <Switch
+                          checked={bannerForm.isEnabled}
+                          onCheckedChange={(val) => setBannerForm({ ...bannerForm, isEnabled: val })}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-muted-foreground">轮播封面大图 (推荐 16:9 比例) *</label>
+                  <ImageUpload
+                    value={bannerForm.imageUrl}
+                    onChange={(url) => setBannerForm({ ...bannerForm, imageUrl: url })}
+                    folder="banners"
+                    aspectRatio="video"
+                    placeholder="点击或拖拽上传轮播图封面 (推荐 1200x675)"
+                  />
+                </div>
+              </div>
+
+              {/* 2. 主流轻量级富文本编辑器 (Tiptap 所见即所得引擎) */}
+              <div className="bg-card rounded-xl border p-5 space-y-4 shadow-xs">
+                <div className="flex items-center justify-between border-b pb-3">
+                  <div>
+                    <span className="text-sm font-bold flex items-center gap-2">
+                      <span className="w-2 h-2 rounded-full bg-primary"></span>
+                      点击后图文详情页 (主流 Tiptap 所见即所得富文本)
+                    </span>
+                    <p className="text-xs text-muted-foreground mt-0.5">
+                      支持直接输入排版、高亮标题、引用、列表与配图，亦可随时切换查看/粘贴 HTML 源码。
+                    </p>
+                  </div>
+                </div>
+
+                <RichTextEditor
+                  value={bannerForm.richContent}
+                  onChange={(val) => setBannerForm({ ...bannerForm, richContent: val })}
+                  placeholder="在此直接输入或粘贴图文详情正文，右侧真机模型将即时呈现高保真渲染效果..."
+                  minHeight="380px"
+                />
+              </div>
+            </div>
+
+            {/* 右侧固定真机预览区 (5 / 12) */}
+            <div className="lg:col-span-5 xl:col-span-4 border-l bg-muted/20 p-6 flex flex-col items-center justify-start overflow-y-auto">
+              <div className="sticky top-0 flex flex-col items-center space-y-3">
+                <div className="flex items-center gap-2 text-xs font-semibold text-muted-foreground">
+                  <Smartphone className="h-4 w-4" />
+                  <span>移动端真机实时高保真预览</span>
+                  <Badge variant="secondary" className="text-[10px] py-0 px-1.5">375px 视口</Badge>
+                </div>
+
+                {/* 仿真 iPhone 机身 */}
+                <div className="w-[360px] rounded-[38px] border-[7px] border-slate-900 bg-[#FFFFFF] shadow-2xl overflow-hidden flex flex-col text-[#111111]">
+                  {/* 模拟顶栏状态栏 */}
+                  <div className="bg-[#111111] text-white px-5 py-2 flex items-center justify-between text-[11px]">
+                    <span className="font-semibold">9:41</span>
+                    <div className="w-20 h-4 bg-black rounded-full mx-auto"></div>
+                    <div className="flex items-center gap-1.5">
+                      <Smartphone className="h-3 w-3" />
+                      <span className="text-[9px]">5G</span>
+                    </div>
+                  </div>
+
+                  {/* 详情页导航栏 */}
+                  <div className="bg-white border-b px-4 py-2.5 flex items-center justify-between text-xs font-bold">
+                    <span className="text-slate-400">‹ 返回</span>
+                    <span className="truncate max-w-[200px]">{bannerForm.title || '图文详情'}</span>
+                    <span className="text-slate-400">···</span>
+                  </div>
+
+                  {/* 模拟正文滚动预览 */}
+                  <div className="p-4 max-h-[500px] overflow-y-auto space-y-3.5 text-xs bg-white">
+                    {bannerForm.imageUrl && (
+                      <div className="aspect-video w-full rounded-xl overflow-hidden bg-muted shadow-xs">
+                        <img src={bannerForm.imageUrl} alt="Cover" className="w-full h-full object-cover" />
+                      </div>
+                    )}
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-1.5 text-[10px] text-muted-foreground">
+                        <span className="font-bold text-black tracking-wider">MIYABI CHARTER</span>
+                        <span>·</span>
+                        <span className="text-primary font-medium">{bannerForm.tag || 'VIP 官方资讯'}</span>
+                      </div>
+                      <h1 className="font-bold text-base text-[#111111] leading-snug">
+                        {bannerForm.title || '标题预演'}
+                      </h1>
+                      <p className="text-xs text-[#666666] leading-relaxed">
+                        {bannerForm.subTitle || '副标题宣传语预演'}
+                      </p>
+                    </div>
+
+                    <div className="border-t pt-3">
+                      <div
+                        className="prose prose-xs max-w-none text-xs leading-relaxed text-[#222222]"
+                        dangerouslySetInnerHTML={{
+                          __html: bannerForm.richContent || '<p style="color: #999; text-align: center; padding: 30px 0;">暂无富文本内容，请在左侧编辑器中录入...</p>'
+                        }}
+                      />
+                    </div>
+                  </div>
+
+                  {/* 模拟底栏固定按键 */}
+                  <div className="bg-white border-t p-2.5 px-3 flex items-center gap-2 shadow-xs">
+                    <div className="flex flex-col items-center justify-center w-12 text-[9px] text-muted-foreground">
+                      <div className="w-3.5 h-3.5 rounded-full bg-slate-200"></div>
+                      <span>管家</span>
+                    </div>
+                    <div className="flex-1 bg-[#111111] text-white py-1.5 rounded-md text-center text-[11px] font-medium">
+                      立即定制此行程 / 预约包车
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* 抽屉底部固定操作栏 */}
+          <SheetFooter className="px-6 py-3 border-t bg-background flex-row items-center justify-end gap-3 flex-shrink-0">
+            <Button variant="outline" onClick={() => setIsBannerModalOpen(false)}>
+              取消
+            </Button>
+            <Button onClick={handleSaveBanner} disabled={loading} className="gap-1.5 px-5">
+              <Save className="h-4 w-4" />
+              保存轮播图配置
+            </Button>
+          </SheetFooter>
+        </SheetContent>
+      </Sheet>
 
       </Main>
     </>

@@ -262,3 +262,77 @@ export class UpdateDriverDto {
   @IsString()
   status?: 'active' | 'resting' | 'disabled'
 }
+
+export class CreateBannerDto {
+  @ApiProperty({ description: '轮播图主标题', example: '【官方旗舰】日本国交省正规绿牌营运车队全景实录' })
+  @IsNotEmpty({ message: '轮播图标题不能为空' })
+  @IsString()
+  title: string
+
+  @ApiPropertyOptional({ description: '轮播图副标/说明', example: '100% 官方合规商业绿牌 · 尊贵私享出行保障' })
+  @IsOptional()
+  @IsString()
+  subTitle?: string
+
+  @ApiProperty({ description: '轮播图封面图片URL', example: 'https://charter.kkjss.top/storage/banners/banner1.jpg' })
+  @IsNotEmpty({ message: '轮播图图片不能为空' })
+  @IsString()
+  imageUrl: string
+
+  @ApiPropertyOptional({ description: '角标标签', example: '官方认证' })
+  @IsOptional()
+  @IsString()
+  tag?: string
+
+  @ApiPropertyOptional({ description: '排序权重', example: 1 })
+  @IsOptional()
+  @IsNumber()
+  sortOrder?: number
+
+  @ApiPropertyOptional({ description: '是否启用', example: true })
+  @IsOptional()
+  @IsBoolean()
+  isEnabled?: boolean
+
+  @ApiPropertyOptional({ description: '图文详情富文本内容 (HTML)', example: '<h2>官方车队风采</h2><p>介绍内容...</p>' })
+  @IsOptional()
+  @IsString()
+  richContent?: string
+}
+
+export class UpdateBannerDto {
+  @ApiPropertyOptional({ description: '轮播图主标题' })
+  @IsOptional()
+  @IsString()
+  title?: string
+
+  @ApiPropertyOptional({ description: '轮播图副标/说明' })
+  @IsOptional()
+  @IsString()
+  subTitle?: string
+
+  @ApiPropertyOptional({ description: '轮播图封面图片URL' })
+  @IsOptional()
+  @IsString()
+  imageUrl?: string
+
+  @ApiPropertyOptional({ description: '角标标签' })
+  @IsOptional()
+  @IsString()
+  tag?: string
+
+  @ApiPropertyOptional({ description: '排序权重' })
+  @IsOptional()
+  @IsNumber()
+  sortOrder?: number
+
+  @ApiPropertyOptional({ description: '是否启用' })
+  @IsOptional()
+  @IsBoolean()
+  isEnabled?: boolean
+
+  @ApiPropertyOptional({ description: '图文详情富文本内容 (HTML)' })
+  @IsOptional()
+  @IsString()
+  richContent?: string
+}

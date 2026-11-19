@@ -112,6 +112,8 @@ export const walletApi = {
   getAllWallets: (): Promise<any[]> => http.get('/wallet/all'),
   getTransactions: (userId?: string): Promise<any[]> =>
     http.get('/wallet/transactions', { params: { userId } }),
+  getCharterOrders: (userId?: string): Promise<any[]> =>
+    http.get('/wallet/orders', { params: { userId } }),
   createRecharge: (data: any, userId?: string): Promise<any> =>
     http.post('/wallet/recharge', data, { params: { userId } }),
   mockPay: (data: { orderNo: string; result?: 'success' | 'failed' }): Promise<any> =>
@@ -149,6 +151,13 @@ export const marketingApi = {
   updateDriver: (id: string, data: any): Promise<any> => http.put(`/marketing/drivers/${id}`, data),
   deleteDriver: (id: string): Promise<{ success: boolean }> => http.delete(`/marketing/drivers/${id}`),
   toggleDriverFeatured: (id: string): Promise<any> => http.patch(`/marketing/drivers/${id}/toggle-featured`),
+  getBanners: (): Promise<any[]> => http.get('/marketing/banners'),
+  getAdminBanners: (): Promise<any[]> => http.get('/marketing/admin/banners'),
+  getBannerById: (id: string): Promise<any> => http.get(`/marketing/banners/${id}`),
+  createBanner: (data: any): Promise<any> => http.post('/marketing/banners', data),
+  updateBanner: (id: string, data: any): Promise<any> => http.put(`/marketing/banners/${id}`, data),
+  deleteBanner: (id: string): Promise<{ success: boolean }> => http.delete(`/marketing/banners/${id}`),
+  toggleBanner: (id: string): Promise<any> => http.patch(`/marketing/banners/${id}/toggle`),
 }
 
 export const productsApi = {

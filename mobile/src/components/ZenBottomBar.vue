@@ -1,7 +1,7 @@
 <template>
   <view class="zen-bottom-bar-wrap">
     <view class="zen-bottom-bar">
-      <!-- 首页 -->
+      <!-- 1. 首页 -->
       <view
         class="tab-item"
         :class="{ active: current === 'home' }"
@@ -17,7 +17,39 @@
         <text class="tab-label">首页</text>
       </view>
 
-      <!-- 我的 -->
+      <!-- 2. 行程 -->
+      <view
+        class="tab-item"
+        :class="{ active: current === 'trips' }"
+        @tap="switchTab('trips')"
+      >
+        <view class="tab-icon">
+          <image
+            class="tab-icon-img"
+            :src="current === 'trips' ? iconTripActive : iconTrip"
+            mode="aspectFit"
+          />
+        </view>
+        <text class="tab-label">行程</text>
+      </view>
+
+      <!-- 3. 消息 -->
+      <view
+        class="tab-item"
+        :class="{ active: current === 'messages' }"
+        @tap="switchTab('messages')"
+      >
+        <view class="tab-icon">
+          <image
+            class="tab-icon-img"
+            :src="current === 'messages' ? iconMessageActive : iconMessage"
+            mode="aspectFit"
+          />
+        </view>
+        <text class="tab-label">消息</text>
+      </view>
+
+      <!-- 4. 我的 -->
       <view
         class="tab-item"
         :class="{ active: current === 'profile' }"
@@ -37,23 +69,31 @@
 </template>
 
 <script setup lang="ts">
+export type TabName = 'home' | 'trips' | 'messages' | 'profile'
+
 const props = defineProps<{
-  current: 'home' | 'profile'
+  current: TabName
 }>()
 
 // 优雅极简矢量图标 (本地高清单色矢量图，微信小程序与 H5 原生渲染稳定支持)
 const iconHome = '/static/icons/tab-home.png'
 const iconHomeActive = '/static/icons/tab-home-active.png'
+const iconTrip = '/static/icons/tab-trip.png'
+const iconTripActive = '/static/icons/tab-trip-active.png'
+const iconMessage = '/static/icons/tab-message.png'
+const iconMessageActive = '/static/icons/tab-message-active.png'
 const iconUser = '/static/icons/tab-user.png'
 const iconUserActive = '/static/icons/tab-user-active.png'
 
-const switchTab = (tab: 'home' | 'profile') => {
+const switchTab = (tab: TabName) => {
   if (tab === props.current) return
-  if (tab === 'home') {
-    uni.reLaunch({ url: '/pages/index/index' })
-  } else {
-    uni.reLaunch({ url: '/pages/profile/index' })
+  const pathMap: Record<TabName, string> = {
+    home: '/pages/index/index',
+    trips: '/pages/trips/index',
+    messages: '/pages/messages/index',
+    profile: '/pages/profile/index',
   }
+  uni.switchTab({ url: pathMap[tab] })
 }
 </script>
 
@@ -71,6 +111,7 @@ const switchTab = (tab: 'home' | 'profile') => {
 
 .zen-bottom-bar {
   display: flex;
+  box-sizing: content-box;
   height: 52px;
   align-items: center;
   justify-content: space-around;

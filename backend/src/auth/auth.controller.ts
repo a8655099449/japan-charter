@@ -58,6 +58,10 @@ export class RegisterEmailDto {
   @IsString()
   @IsOptional()
   avatar?: string
+
+  @IsString()
+  @IsOptional()
+  inviteCode?: string
 }
 
 export class LoginEmailDto {
@@ -197,6 +201,13 @@ export class AuthController {
       nickname: body.nickname,
       avatar: body.avatar,
     })
+
+    // 若注册时填入了邀请码，进行新会员注册专属绑定
+    if (body.inviteCode && body.inviteCode.trim()) {
+      try {
+        this.walletService.bindInviteCode(member.userId, body.inviteCode.trim(), true)
+      } catch (e) {}
+    }
 
     return {
       success: true,
@@ -364,10 +375,12 @@ export class AuthController {
   @ApiOperation({ summary: '获取当前登录会员的个人档案与钱包数据' })
   @ApiQuery({ name: 'userId', required: false, description: '会员ID' })
   getMe(@Query('userId') userId?: string) {
-    const targetId = userId || 'USR-ROOT'
-    const member = this.walletService.findMemberById(targetId)
+    if (!userId || !userId.trim()) {
+      throw new UnauthorizedException('当前未登录或缺少会员凭据')
+    }
+    const member = this.walletService.findMemberById(userId.trim())
     if (!member) {
-      throw new UnauthorizedException('当前未登录或会员账号不存在')
+      throw new UnauthorizedException('当前会员账号不存在或已被管理员注销')
     }
 
     if (member.status === 'disabled') {

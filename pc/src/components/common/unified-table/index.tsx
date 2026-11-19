@@ -72,7 +72,12 @@ export interface UnifiedTableProps<T> {
     placeholder?: string
   }
   filters?: UnifiedFilterConfig[]
+  toolbarCustom?: React.ReactNode
   extraActions?: React.ReactNode
+
+  // Row interaction
+  onRowClick?: (record: T, index: number) => void
+  rowClassName?: string | ((record: T, index: number) => string)
 
   // Tree / Hierarchical support
   childrenColumnName?: string
@@ -100,7 +105,10 @@ export function UnifiedTable<T extends Record<string, any>>({
   badge,
   search,
   filters,
+  toolbarCustom,
   extraActions,
+  onRowClick,
+  rowClassName,
   childrenColumnName = 'children',
   expandedRowKeys: externalExpandedRowKeys,
   onExpandedRowsChange,
@@ -205,8 +213,17 @@ export function UnifiedTable<T extends Record<string, any>>({
     }
 
     return flattenedRows.map(({ record, key, level, hasChildren, isExpanded }, rowIndex) => {
+      const rowCustomClass = typeof rowClassName === 'function' ? rowClassName(record, rowIndex) : rowClassName
       return (
-        <TableRow key={key} className='hover:bg-muted/40 transition-colors'>
+        <TableRow
+          key={key}
+          onClick={onRowClick ? () => onRowClick(record, rowIndex) : undefined}
+          className={cn(
+            'hover:bg-muted/40 transition-colors',
+            onRowClick && 'cursor-pointer',
+            rowCustomClass
+          )}
+        >
           {columns.map((col, colIndex) => {
             const dataKey = (col.dataIndex || col.key) as keyof T
             const val = dataKey ? record[dataKey] : undefined
@@ -287,6 +304,7 @@ export function UnifiedTable<T extends Record<string, any>>({
     badge ||
     search ||
     (filters && filters.length > 0) ||
+    toolbarCustom ||
     extraActions
   )
 
@@ -312,7 +330,7 @@ export function UnifiedTable<T extends Record<string, any>>({
         </div>
       )}
 
-      {(search || (filters && filters.length > 0) || extraActions) && (
+      {(search || (filters && filters.length > 0) || toolbarCustom || extraActions) && (
         <div className='flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between'>
           {/* Left search & filters */}
           <div className='flex flex-1 flex-wrap items-center gap-2.5'>
@@ -346,6 +364,8 @@ export function UnifiedTable<T extends Record<string, any>>({
                 </SelectContent>
               </Select>
             ))}
+
+            {toolbarCustom}
           </div>
 
           {/* Right actions */}
@@ -362,13 +382,35 @@ export function UnifiedTable<T extends Record<string, any>>({
   // Pagination bar
   const paginationNode = pagination && pagination.total > 0 && (
     <div className='flex flex-wrap items-center justify-between gap-3 border-t border-border/60 px-4 py-3 sm:px-5'>
-      <div className='text-xs text-muted-foreground sm:text-sm'>
-        共 <span className='font-medium text-foreground'>{pagination.total}</span> 条数据，当前第{' '}
-        <span className='font-medium text-foreground'>{pagination.current}</span> /{' '}
-        <span className='font-medium text-foreground'>
-          {Math.ceil(pagination.total / pagination.pageSize) || 1}
-        </span>{' '}
-        页
+      <div className='flex flex-wrap items-center gap-3 text-xs text-muted-foreground sm:text-sm'>
+        <div>
+          共 <span className='font-medium text-foreground'>{pagination.total}</span> 条数据，当前第{' '}
+          <span className='font-medium text-foreground'>{pagination.current}</span> /{' '}
+          <span className='font-medium text-foreground'>
+            {Math.ceil(pagination.total / pagination.pageSize) || 1}
+          </span>{' '}
+          页
+        </div>
+        {pagination.pageSizeOptions && pagination.pageSizeOptions.length > 0 && (
+          <div className='flex items-center gap-1.5'>
+            <span className='text-xs text-muted-foreground'>每页</span>
+            <Select
+              value={String(pagination.pageSize)}
+              onValueChange={(val) => pagination.onChange(1, Number(val))}
+            >
+              <SelectTrigger className='h-8 w-[76px] text-xs'>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {pagination.pageSizeOptions.map((sz) => (
+                  <SelectItem key={sz} value={String(sz)} className='text-xs'>
+                    {sz} 条
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        )}
       </div>
       <div className='flex items-center gap-2'>
         <Button

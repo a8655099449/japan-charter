@@ -48,3 +48,7 @@ Thumbs.db
 backend/certs/
 *.pem
 *.p12
+
+__pycache__/
+*.pyc
+*.tsbuildinfo
