@@ -132,15 +132,14 @@ export class AuthController {
   @Post('login')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: '系统后台账号与密码登录' })
-  login(@Body() body: LoginDto) {
+  async login(@Body() body: LoginDto) {
     const { username, password } = body
     if (!username || !password) {
       throw new UnauthorizedException('请输入登录账号与密码')
     }
 
-    const user = this.usersService
-      .findAll()
-      .find((u) => u.username.toLowerCase() === username.trim().toLowerCase())
+    const users = await this.usersService.findAll()
+    const user = users.find((u) => u.username.toLowerCase() === username.trim().toLowerCase())
 
     if (!user || user.password !== password) {
       throw new UnauthorizedException('账号或密码错误')
@@ -154,7 +153,8 @@ export class AuthController {
     let permissions: string[] = []
     let roleName = user.roleName
 
-    const role = this.rolesService.findAll().find((r) => r.code === user.role)
+    const roles = await this.rolesService.findAll()
+    const role = roles.find((r) => r.code === user.role)
     if (role) {
       roleName = role.name
       permissions = role.permissions || []

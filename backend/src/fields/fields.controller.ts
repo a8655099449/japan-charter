@@ -31,19 +31,19 @@ export class FieldsController {
   findAll(
     @Query('query') query?: string,
     @Query('category') category?: string,
-  ): FieldDefinition[] {
+  ): Promise<FieldDefinition[]> {
     return this.fieldsService.findAll(query, category)
   }
 
   @Get(':id')
   @ApiOperation({ summary: '获取字段字典详情及选项' })
-  findOne(@Param('id') id: string): FieldDefinition {
+  findOne(@Param('id') id: string): Promise<FieldDefinition> {
     return this.fieldsService.findOne(id)
   }
 
   @Post()
   @ApiOperation({ summary: '新建字段字典定义' })
-  create(@Body() dto: CreateFieldDto): FieldDefinition {
+  create(@Body() dto: CreateFieldDto): Promise<FieldDefinition> {
     return this.fieldsService.create(dto)
   }
 
@@ -52,14 +52,14 @@ export class FieldsController {
   update(
     @Param('id') id: string,
     @Body() dto: UpdateFieldDto,
-  ): FieldDefinition {
+  ): Promise<FieldDefinition> {
     return this.fieldsService.update(id, dto)
   }
 
   @Delete(':id')
   @ApiOperation({ summary: '删除字段字典' })
-  delete(@Param('id') id: string): { success: boolean } {
-    this.fieldsService.delete(id)
+  async delete(@Param('id') id: string): Promise<{ success: boolean }> {
+    await this.fieldsService.delete(id)
     return { success: true }
   }
 
@@ -68,7 +68,7 @@ export class FieldsController {
   addOption(
     @Param('id') fieldId: string,
     @Body() dto: CreateOptionDto,
-  ): FieldOptionItem {
+  ): Promise<FieldOptionItem> {
     return this.fieldsService.addOption(fieldId, dto)
   }
 
@@ -78,17 +78,17 @@ export class FieldsController {
     @Param('id') fieldId: string,
     @Param('optId') optId: string,
     @Body() dto: UpdateOptionDto,
-  ): FieldOptionItem {
+  ): Promise<FieldOptionItem> {
     return this.fieldsService.updateOption(fieldId, optId, dto)
   }
 
   @Delete(':id/options/:optId')
   @ApiOperation({ summary: '删除字典选项' })
-  deleteOption(
+  async deleteOption(
     @Param('id') fieldId: string,
     @Param('optId') optId: string,
-  ): { success: boolean } {
-    this.fieldsService.deleteOption(fieldId, optId)
+  ): Promise<{ success: boolean }> {
+    await this.fieldsService.deleteOption(fieldId, optId)
     return { success: true }
   }
 
@@ -97,7 +97,7 @@ export class FieldsController {
   toggleOptionStatus(
     @Param('id') fieldId: string,
     @Param('optId') optId: string,
-  ): FieldOptionItem {
+  ): Promise<FieldOptionItem> {
     return this.fieldsService.toggleOptionStatus(fieldId, optId)
   }
 }

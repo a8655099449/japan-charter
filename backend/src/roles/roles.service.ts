@@ -1,9 +1,11 @@
 import { Injectable, NotFoundException, BadRequestException, OnModuleInit } from '@nestjs/common'
+import { InjectRepository } from '@nestjs/typeorm'
+import { Repository } from 'typeorm'
 import { CreateRoleDto, UpdateRoleDto } from './dto/create-role.dto.js'
 import { MenusService } from '../menus/menus.service.js'
 import type { MenuItem } from '../menus/menus.service.js'
-
 import { UsersService } from '../users/users.service.js'
+import { RoleEntity } from './entities/role.entity.js'
 
 export interface RoleItem {
   id: string
@@ -28,49 +30,54 @@ export interface PermissionNode {
 @Injectable()
 export class RolesService implements OnModuleInit {
   constructor(
+    @InjectRepository(RoleEntity)
+    private readonly roleRepo: Repository<RoleEntity>,
     private readonly menusService: MenusService,
-    private readonly usersService: UsersService,
+    private readonly usersService: UsersService
   ) {}
 
-  private roles: RoleItem[] = [
-    {
-      id: 'ROLE-001',
-      name: '超级管理员 (Super Admin)',
-      code: 'super_admin',
-      description: '掌控中台全部权限、跨分支机构数据访问及权限下发，root 账号免鉴权拥有全部能力',
-      dataScope: 'all',
-      userCount: 1,
-      permissions: [],
-      createdAt: '2026-10-15',
-      status: 'active',
-    },
-    {
-      id: 'ROLE-002',
-      name: '客服',
-      code: 'kefu',
-      description: '客服专员角色，仅负责用户查看与管理',
-      dataScope: 'branch',
-      userCount: 1,
-      permissions: [
-        'dashboard:view',
-        'MENU-SYS',
-        'system:user:list',
-        'system:user:create',
-        'system:user:edit',
-        'system:user:delete',
-        'system:user:reset',
-      ],
-      createdAt: '2026-10-15',
-      status: 'active',
-    },
-  ]
+  async onModuleInit() {
+    const count = await this.roleRepo.count()
+    const tree = await this.menusService.getTree()
+    const allCodes = this.getAllMenuCodes(tree)
 
-  onModuleInit() {
-    // 自动为内置超级管理员赋予当前菜单树中所有权限代码
-    const allCodes = this.getAllMenuCodes(this.menusService.getTree())
-    const superAdmin = this.roles.find((r) => r.code === 'super_admin')
-    if (superAdmin) {
-      superAdmin.permissions = allCodes
+    if (count === 0) {
+      await this.roleRepo.save([
+        {
+          id: 'ROLE-001',
+          name: '超级管理员 (Super Admin)',
+          code: 'super_admin',
+          description: '掌控中台全部权限、跨分支机构数据访问及权限下发，root 账号免鉴权拥有全部能力',
+          dataScope: 'all',
+          userCount: 1,
+          permissions: allCodes,
+          status: 'active',
+        },
+        {
+          id: 'ROLE-002',
+          name: '客服',
+          code: 'kefu',
+          description: '客服专员角色，仅负责用户查看与管理',
+          dataScope: 'branch',
+          userCount: 1,
+          permissions: [
+            'dashboard:view',
+            'MENU-SYS',
+            'system:user:list',
+            'system:user:create',
+            'system:user:edit',
+            'system:user:delete',
+            'system:user:reset',
+          ],
+          status: 'active',
+        },
+      ])
+    } else {
+      const superAdmin = await this.roleRepo.findOne({ where: { code: 'super_admin' } })
+      if (superAdmin && (!superAdmin.permissions || superAdmin.permissions.length === 0)) {
+        superAdmin.permissions = allCodes
+        await this.roleRepo.save(superAdmin)
+      }
     }
   }
 
@@ -86,12 +93,31 @@ export class RolesService implements OnModuleInit {
     return codes
   }
 
-  findAll(query?: string): RoleItem[] {
-    const users = this.usersService.findAll()
-    const rolesWithCount = this.roles.map((r) => ({
-      ...r,
-      userCount: users.filter((u) => u.role === r.code).length,
-    }))
+  private toItem(entity: RoleEntity, userCount: number): RoleItem {
+    return {
+      id: entity.id,
+      name: entity.name,
+      code: entity.code,
+      description: entity.description,
+      dataScope: entity.dataScope,
+      userCount,
+      permissions: entity.permissions || [],
+      createdAt:
+        entity.createdAt instanceof Date
+          ? entity.createdAt.toISOString().split('T')[0]
+          : String(entity.createdAt || '').split('T')[0],
+      status: entity.status,
+    }
+  }
+
+  async findAll(query?: string): Promise<RoleItem[]> {
+    const [roles, users] = await Promise.all([
+      this.roleRepo.find({ order: { createdAt: 'ASC' } }),
+      this.usersService.findAll(),
+    ])
+    const rolesWithCount = roles.map((r) =>
+      this.toItem(r, users.filter((u) => u.role === r.code).length)
+    )
 
     if (!query) return rolesWithCount
     const q = query.toLowerCase()
@@ -99,89 +125,91 @@ export class RolesService implements OnModuleInit {
       (r) =>
         r.name.toLowerCase().includes(q) ||
         r.code.toLowerCase().includes(q) ||
-        r.description.toLowerCase().includes(q),
+        r.description.toLowerCase().includes(q)
     )
   }
 
-  findOne(id: string): RoleItem {
-    const role = this.roles.find((r) => r.id === id)
+  async findOne(id: string): Promise<RoleItem> {
+    const role = await this.roleRepo.findOne({ where: { id } })
     if (!role) throw new NotFoundException(`Role with ID ${id} not found`)
-    const users = this.usersService.findAll()
-    return {
-      ...role,
-      userCount: users.filter((u) => u.role === role.code).length,
-    }
+    const users = await this.usersService.findAll()
+    return this.toItem(role, users.filter((u) => u.role === role.code).length)
   }
 
-  /**
-   * 彻底打通：角色可分配的权限树直接源自当前系统真实维护的菜单树 (MenusService)
-   * 菜单管理中新增/修改/删除目录、页面或按钮权限时，角色权限树 100% 实时同步！
-   */
-  getPermissionTree(): PermissionNode[] {
-    const menus = this.menusService.getTree()
+  async getPermissionTree(): Promise<PermissionNode[]> {
+    const menus = await this.menusService.getTree()
     const convertNode = (item: MenuItem): PermissionNode => ({
       id: item.id,
       label: item.title,
       code: item.permission || item.id,
       type: item.type,
-      children:
-        item.children && item.children.length > 0
-          ? item.children.map(convertNode)
-          : undefined,
+      children: item.children && item.children.length > 0 ? item.children.map(convertNode) : undefined,
     })
     return menus.map(convertNode)
   }
 
-  create(dto: CreateRoleDto): RoleItem {
-    if (this.roles.some((r) => r.code.toLowerCase() === dto.code.toLowerCase())) {
+  async create(dto: CreateRoleDto): Promise<RoleItem> {
+    const existing = await this.roleRepo.findOne({ where: { code: dto.code } })
+    if (existing) {
       throw new BadRequestException(`角色标识「${dto.code}」已存在，不可重复`)
     }
-    const newRole: RoleItem = {
-      id: `ROLE-00${this.roles.length + 1}`,
+    const count = await this.roleRepo.count()
+    const entity = this.roleRepo.create({
+      id: `ROLE-${String(count + 1).padStart(3, '0')}-${Date.now().toString().slice(-3)}`,
       name: dto.name,
       code: dto.code,
       description: dto.description,
       dataScope: dto.dataScope || 'all',
       userCount: 0,
       permissions: dto.permissions || [],
-      createdAt: new Date().toISOString().split('T')[0],
       status: dto.status || 'active',
-    }
-    this.roles.push(newRole)
-    return newRole
+    })
+    const saved = await this.roleRepo.save(entity)
+    return this.toItem(saved, 0)
   }
 
-  update(id: string, dto: UpdateRoleDto): RoleItem {
-    const role = this.findOne(id)
+  async update(id: string, dto: UpdateRoleDto): Promise<RoleItem> {
+    const role = await this.roleRepo.findOne({ where: { id } })
+    if (!role) throw new NotFoundException(`Role with ID ${id} not found`)
     Object.assign(role, dto)
-    return role
+    const saved = await this.roleRepo.save(role)
+    const users = await this.usersService.findAll()
+    return this.toItem(saved, users.filter((u) => u.role === saved.code).length)
   }
 
-  updatePermissions(id: string, permissions: string[]): RoleItem {
-    const role = this.findOne(id)
+  async updatePermissions(id: string, permissions: string[]): Promise<RoleItem> {
+    const role = await this.roleRepo.findOne({ where: { id } })
+    if (!role) throw new NotFoundException(`Role with ID ${id} not found`)
     role.permissions = permissions
-    return role
+    const saved = await this.roleRepo.save(role)
+    const users = await this.usersService.findAll()
+    return this.toItem(saved, users.filter((u) => u.role === saved.code).length)
   }
 
-  delete(id: string): boolean {
-    const role = this.findOne(id)
+  async delete(id: string): Promise<boolean> {
+    const role = await this.roleRepo.findOne({ where: { id } })
+    if (!role) throw new NotFoundException(`Role with ID ${id} not found`)
     if (role.code === 'super_admin') {
       throw new BadRequestException('超级管理员内置角色禁止删除')
     }
-    const currentUsers = this.usersService.findAll().filter((u) => u.role === role.code)
+    const users = await this.usersService.findAll()
+    const currentUsers = users.filter((u) => u.role === role.code)
     if (currentUsers.length > 0) {
       throw new BadRequestException(`该角色当前仍关联 ${currentUsers.length} 位用户，请先解除关联`)
     }
-    this.roles = this.roles.filter((r) => r.id !== id)
+    await this.roleRepo.delete({ id })
     return true
   }
 
-  toggleStatus(id: string): RoleItem {
-    const role = this.findOne(id)
+  async toggleStatus(id: string): Promise<RoleItem> {
+    const role = await this.roleRepo.findOne({ where: { id } })
+    if (!role) throw new NotFoundException(`Role with ID ${id} not found`)
     if (role.code === 'super_admin') {
       throw new BadRequestException('超级管理员内置角色禁止停用')
     }
     role.status = role.status === 'active' ? 'inactive' : 'active'
-    return role
+    const saved = await this.roleRepo.save(role)
+    const users = await this.usersService.findAll()
+    return this.toItem(saved, users.filter((u) => u.role === saved.code).length)
   }
 }

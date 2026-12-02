@@ -1,3 +1,5 @@
+import { Entity, PrimaryColumn, Column, Index } from 'typeorm'
+
 export type TransactionType = 'recharge' | 'consume' | 'refund'
 
 export type TransactionStatus = 'pending' | 'success' | 'failed'
@@ -170,5 +172,259 @@ export interface DiscountTier {
   description?: string
   sortOrder?: number
   isEnabled?: boolean
+  createdAt?: string
+}
+
+@Entity('app_wallets')
+@Index(['username'])
+@Index(['openid'])
+@Index(['inviteCode'])
+export class WalletEntity {
+  @PrimaryColumn({ length: 64 })
+  userId: string
+
+  @Column({ length: 128 })
+  username: string
+
+  @Column({ name: 'display_name', length: 128, default: '' })
+  userName: string
+
+  @Column({ length: 128, nullable: true })
+  email?: string
+
+  @Column({ type: 'text', nullable: true })
+  avatar?: string
+
+  @Column({ length: 128, nullable: true })
+  password?: string
+
+  @Column({ length: 16, default: 'member' })
+  userType?: 'member' | 'staff'
+
+  @Column({ length: 16, default: 'active' })
+  status?: 'active' | 'disabled' | 'inactive'
+
+  @Column({ default: false })
+  isGuest?: boolean
+
+  @Column({ length: 128, nullable: true })
+  openid?: string
+
+  @Column({ length: 32, nullable: true })
+  phone?: string
+
+  @Column({ length: 32, nullable: true })
+  createdAt?: string
+
+  @Column({ type: 'decimal', precision: 14, scale: 2, default: 0 })
+  balance: number
+
+  @Column({ type: 'decimal', precision: 14, scale: 2, default: 0 })
+  baseBalance: number
+
+  @Column({ type: 'decimal', precision: 14, scale: 2, default: 0 })
+  bonusBalance: number
+
+  @Column({ type: 'decimal', precision: 14, scale: 2, default: 0 })
+  totalRecharged: number
+
+  @Column({ type: 'decimal', precision: 14, scale: 2, default: 0 })
+  totalBonus: number
+
+  @Column({ type: 'decimal', precision: 14, scale: 2, default: 0 })
+  totalConsumed: number
+
+  @Column({ length: 16, default: 'CNY' })
+  currency: string
+
+  @Column({ length: 64, default: '普通会员' })
+  tierName: string
+
+  @Column({ length: 64, default: '' })
+  vipCardNo: string
+
+  @Column({ type: 'decimal', precision: 6, scale: 4, default: 1 })
+  discountRate: number
+
+  @Column({ length: 32, nullable: true })
+  discountText?: string
+
+  @Column({ default: false })
+  hasDiscount?: boolean
+
+  @Column({ type: 'json', nullable: true })
+  currentDiscountTier?: any
+
+  @Column({ type: 'json', nullable: true })
+  nextDiscountTier?: any
+
+  @Column({ length: 32, nullable: true })
+  inviteCode?: string
+
+  @Column({ length: 64, nullable: true })
+  inviterId?: string
+
+  @Column({ length: 128, nullable: true })
+  inviterName?: string
+
+  @Column({ length: 32, nullable: true })
+  inviterCode?: string
+
+  @Column({ length: 32, nullable: true })
+  invitedAt?: string
+
+  @Column({ default: 0 })
+  inviteCount?: number
+
+  @Column({ length: 64, default: '' })
+  updatedAt: string
+}
+
+@Entity('app_topup_tiers')
+export class RechargeTierEntity {
+  @PrimaryColumn({ length: 64 })
+  id: string
+
+  @Column({ length: 128 })
+  name: string
+
+  @Column({ type: 'decimal', precision: 12, scale: 2 })
+  amount: number
+
+  @Column({ type: 'decimal', precision: 12, scale: 2, default: 0 })
+  bonus: number
+
+  @Column({ length: 16, default: 'CNY' })
+  currency: string
+
+  @Column({ length: 64, nullable: true })
+  rmbEstimate?: string
+
+  @Column({ length: 64, nullable: true })
+  tag?: string
+
+  @Column({ type: 'text', nullable: true })
+  description?: string
+
+  @Column({ type: 'json' })
+  benefits: string[]
+
+  @Column({ default: 1 })
+  sortOrder?: number
+
+  @Column({ default: true })
+  isEnabled?: boolean
+
+  @Column({ length: 32, nullable: true })
+  createdAt?: string
+}
+
+@Entity('app_wallet_transactions')
+@Index(['userId', 'createdAt'])
+export class WalletTransactionEntity {
+  @PrimaryColumn({ length: 64 })
+  id: string
+
+  @Index({ unique: true })
+  @Column({ length: 64 })
+  orderNo: string
+
+  @Column({ length: 64 })
+  userId: string
+
+  @Column({ length: 128, default: '' })
+  username: string
+
+  @Column({ name: 'display_name', length: 128, default: '' })
+  userName: string
+
+  @Column({ length: 16 })
+  type: TransactionType
+
+  @Column({ length: 255 })
+  title: string
+
+  @Column({ length: 255, nullable: true })
+  serviceTitle?: string
+
+  @Column({ type: 'decimal', precision: 14, scale: 2 })
+  amount: number
+
+  @Column({ type: 'decimal', precision: 14, scale: 2, default: 0 })
+  bonusAmount: number
+
+  @Column({ type: 'decimal', precision: 14, scale: 2, default: 0 })
+  balanceAfter: number
+
+  @Column({ length: 16, default: 'CNY' })
+  currency: string
+
+  @Column({ length: 32, default: 'wechat_pay' })
+  paymentMethod: PaymentMethod
+
+  @Column({ length: 16, default: 'pending' })
+  status: TransactionStatus
+
+  @Column({ type: 'text', nullable: true })
+  note?: string
+
+  @Column({ length: 32 })
+  createdAt: string
+
+  @Column({ length: 32, nullable: true })
+  completedAt?: string
+
+  @Column({ length: 16, nullable: true })
+  refundStatus?: 'none' | 'refunding' | 'refunded'
+
+  @Column({ type: 'decimal', precision: 14, scale: 2, nullable: true })
+  refundAmount?: number
+
+  @Column({ length: 32, nullable: true })
+  refundTime?: string
+
+  @Column({ type: 'text', nullable: true })
+  refundReason?: string
+
+  @Column({ length: 64, nullable: true })
+  outRefundNo?: string
+
+  @Column({ length: 64, nullable: true })
+  wxRefundId?: string
+
+  @Column({ nullable: true })
+  isRealPay?: boolean
+
+  @Column({ type: 'json', nullable: true })
+  extraData?: Record<string, any>
+}
+
+@Entity('app_discount_tiers')
+export class DiscountTierEntity {
+  @PrimaryColumn({ length: 64 })
+  id: string
+
+  @Column({ length: 128 })
+  name: string
+
+  @Column({ type: 'decimal', precision: 12, scale: 2 })
+  minRechargeAmount: number
+
+  @Column({ type: 'decimal', precision: 6, scale: 4 })
+  discount: number
+
+  @Column({ length: 32, nullable: true })
+  badge?: string
+
+  @Column({ type: 'text', nullable: true })
+  description?: string
+
+  @Column({ default: 1 })
+  sortOrder?: number
+
+  @Column({ default: true })
+  isEnabled?: boolean
+
+  @Column({ length: 32, nullable: true })
   createdAt?: string
 }

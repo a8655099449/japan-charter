@@ -22,31 +22,31 @@ export class RolesController {
   @Get()
   @ApiOperation({ summary: '获取角色列表' })
   @ApiQuery({ name: 'query', required: false })
-  findAll(@Query('query') query?: string): RoleItem[] {
+  findAll(@Query('query') query?: string): Promise<RoleItem[]> {
     return this.rolesService.findAll(query)
   }
 
   @Get('permissions')
   @ApiOperation({ summary: '获取系统完整权限树' })
-  getPermissionTree(): PermissionNode[] {
+  getPermissionTree(): Promise<PermissionNode[]> {
     return this.rolesService.getPermissionTree()
   }
 
   @Get(':id')
   @ApiOperation({ summary: '获取角色详情' })
-  findOne(@Param('id') id: string): RoleItem {
+  findOne(@Param('id') id: string): Promise<RoleItem> {
     return this.rolesService.findOne(id)
   }
 
   @Post()
   @ApiOperation({ summary: '新建角色' })
-  create(@Body() dto: CreateRoleDto): RoleItem {
+  create(@Body() dto: CreateRoleDto): Promise<RoleItem> {
     return this.rolesService.create(dto)
   }
 
   @Put(':id')
   @ApiOperation({ summary: '更新角色信息' })
-  update(@Param('id') id: string, @Body() dto: UpdateRoleDto): RoleItem {
+  update(@Param('id') id: string, @Body() dto: UpdateRoleDto): Promise<RoleItem> {
     return this.rolesService.update(id, dto)
   }
 
@@ -55,20 +55,20 @@ export class RolesController {
   updatePermissions(
     @Param('id') id: string,
     @Body('permissions') permissions: string[],
-  ): RoleItem {
+  ): Promise<RoleItem> {
     return this.rolesService.updatePermissions(id, permissions)
   }
 
   @Delete(':id')
   @ApiOperation({ summary: '删除角色' })
-  delete(@Param('id') id: string): { success: boolean } {
-    this.rolesService.delete(id)
+  async delete(@Param('id') id: string): Promise<{ success: boolean }> {
+    await this.rolesService.delete(id)
     return { success: true }
   }
 
   @Patch(':id/status')
   @ApiOperation({ summary: '切换角色状态' })
-  toggleStatus(@Param('id') id: string): RoleItem {
+  toggleStatus(@Param('id') id: string): Promise<RoleItem> {
     return this.rolesService.toggleStatus(id)
   }
 }

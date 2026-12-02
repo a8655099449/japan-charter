@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common'
-import { ConfigModule } from '@nestjs/config'
+import { ConfigModule, ConfigService } from '@nestjs/config'
+import { TypeOrmModule } from '@nestjs/typeorm'
 import { AppController } from './app.controller.js'
 import { AppService } from './app.service.js'
 import { UsersModule } from './users/users.module.js'
@@ -19,6 +20,24 @@ import { MessagesModule } from './messages/messages.module.js'
     ConfigModule.forRoot({
       isGlobal: true,
       envFilePath: '.env',
+    }),
+    TypeOrmModule.forRootAsync({
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) => ({
+        type: 'mysql',
+        host: config.get<string>('DB_HOST', '127.0.0.1'),
+        port: Number(config.get<string>('DB_PORT', '3306')),
+        username: config.get<string>('DB_USERNAME', 'root'),
+        password: config.get<string>('DB_PASSWORD', ''),
+        database: config.get<string>('DB_DATABASE', 'japan_charter'),
+        autoLoadEntities: true,
+        synchronize: config.get<string>('DB_SYNCHRONIZE', 'false') === 'true',
+        charset: 'utf8mb4',
+        timezone: '+08:00',
+        extra: {
+          connectionLimit: 20,
+        },
+      }),
     }),
     MailModule,
     MessagesModule,

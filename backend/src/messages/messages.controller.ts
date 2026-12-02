@@ -31,18 +31,18 @@ export class MessagesController {
 
   @Patch(':id/read')
   @ApiOperation({ summary: '将指定消息标记为已读' })
-  markAsRead(@Param('id') id: string) {
+  async markAsRead(@Param('id') id: string) {
     return {
-      success: this.messagesService.markAsRead(id),
+      success: await this.messagesService.markAsRead(id),
     }
   }
 
   @Post('mark-all-read')
   @ApiOperation({ summary: '将当前用户的所有消息标记为已读' })
   @ApiQuery({ name: 'userId', required: false, description: '目标会员用户ID' })
-  markAllAsRead(@Query('userId') userId?: string, @Body() body?: { userId?: string }) {
+  async markAllAsRead(@Query('userId') userId?: string, @Body() body?: { userId?: string }) {
     const targetUid = userId || body?.userId || 'USR-ROOT'
-    const count = this.messagesService.markAllAsRead(targetUid)
+    const count = await this.messagesService.markAllAsRead(targetUid)
     return {
       success: true,
       updatedCount: count,

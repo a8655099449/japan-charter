@@ -29,6 +29,9 @@ export class UserEntity {
   @Column({ length: 16, default: 'active' })
   status: 'active' | 'inactive' | 'pending'
 
+  @Column({ length: 128, nullable: true })
+  password?: string
+
   @Column({ default: false })
   driverLicenseCertified: boolean
 

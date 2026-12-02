@@ -1,10 +1,13 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common'
+import { InjectRepository } from '@nestjs/typeorm'
+import { Repository } from 'typeorm'
 import {
   CreateFieldDto,
   UpdateFieldDto,
   CreateOptionDto,
   UpdateOptionDto,
 } from './dto/create-field.dto.js'
+import { FieldEntity, FieldOptionEntity } from './entities/field.entity.js'
 
 export interface FieldOptionItem {
   id: string
@@ -30,145 +33,181 @@ export interface FieldDefinition {
   updatedAt: string
 }
 
+const CATEGORY_NAMES: Record<string, string> = {
+  charter: '包车与运力',
+  driver: '司导人才',
+  finance: '跨境资金',
+  system: '系统通用',
+}
+
 @Injectable()
 export class FieldsService {
-  // 遵从无初始业务数据规范，留空供管理员自主创建
-  private fields: FieldDefinition[] = []
+  constructor(
+    @InjectRepository(FieldEntity)
+    private readonly fieldRepo: Repository<FieldEntity>,
+    @InjectRepository(FieldOptionEntity)
+    private readonly optionRepo: Repository<FieldOptionEntity>
+  ) {}
 
-  findAll(query?: string, category?: string): FieldDefinition[] {
-    return this.fields.filter((f) => {
-      const matchQ =
-        !query ||
-        f.name.toLowerCase().includes(query.toLowerCase()) ||
-        f.code.toLowerCase().includes(query.toLowerCase()) ||
-        f.description.toLowerCase().includes(query.toLowerCase())
-      const matchCat = !category || category === 'all' || f.category === category
-      return matchQ && matchCat
-    })
+  private toOptionItem(opt: FieldOptionEntity): FieldOptionItem {
+    return {
+      id: opt.id,
+      label: opt.label,
+      value: opt.value,
+      badgeColor: opt.badgeColor,
+      sort: opt.sort,
+      isDefault: opt.isDefault,
+      enabled: opt.enabled,
+      remark: opt.remark || '',
+    }
   }
 
-  findOne(id: string): FieldDefinition {
-    const field = this.fields.find((f) => f.id === id)
+  private toFieldDef(entity: FieldEntity, options: FieldOptionEntity[]): FieldDefinition {
+    return {
+      id: entity.id,
+      name: entity.name,
+      code: entity.code,
+      category: entity.category,
+      categoryName: entity.categoryName,
+      type: entity.type,
+      description: entity.description,
+      isSystem: entity.isSystem,
+      options: options.sort((a, b) => a.sort - b.sort).map((o) => this.toOptionItem(o)),
+      updatedAt:
+        entity.updatedAt instanceof Date
+          ? entity.updatedAt.toISOString().replace('T', ' ').slice(0, 19)
+          : String(entity.updatedAt || ''),
+    }
+  }
+
+  async findAll(query?: string, category?: string): Promise<FieldDefinition[]> {
+    const [fields, options] = await Promise.all([
+      this.fieldRepo.find({ order: { createdAt: 'ASC' } }),
+      this.optionRepo.find({ order: { sort: 'ASC' } }),
+    ])
+
+    const optMap = new Map<string, FieldOptionEntity[]>()
+    for (const o of options) {
+      const list = optMap.get(o.fieldId) || []
+      list.push(o)
+      optMap.set(o.fieldId, list)
+    }
+
+    return fields
+      .map((f) => this.toFieldDef(f, optMap.get(f.id) || []))
+      .filter((f) => {
+        const matchQ =
+          !query ||
+          f.name.toLowerCase().includes(query.toLowerCase()) ||
+          f.code.toLowerCase().includes(query.toLowerCase()) ||
+          f.description.toLowerCase().includes(query.toLowerCase())
+        const matchCat = !category || category === 'all' || f.category === category
+        return matchQ && matchCat
+      })
+  }
+
+  async findOne(id: string): Promise<FieldDefinition> {
+    const field = await this.fieldRepo.findOne({ where: { id } })
     if (!field) throw new NotFoundException(`Field with ID ${id} not found`)
-    return field
+    const options = await this.optionRepo.find({ where: { fieldId: id }, order: { sort: 'ASC' } })
+    return this.toFieldDef(field, options)
   }
 
-  create(dto: CreateFieldDto): FieldDefinition {
-    if (this.fields.some((f) => f.code.toLowerCase() === dto.code.toLowerCase())) {
+  async create(dto: CreateFieldDto): Promise<FieldDefinition> {
+    const existing = await this.fieldRepo.findOne({ where: { code: dto.code } })
+    if (existing) {
       throw new BadRequestException(`字典编码「${dto.code}」已存在，请更换`)
     }
-    const categoryNames: Record<string, string> = {
-      charter: '包车与运力',
-      driver: '司导人才',
-      finance: '跨境资金',
-      system: '系统通用',
-    }
-
-    const newField: FieldDefinition = {
-      id: `FIELD-00${this.fields.length + 1}`,
+    const count = await this.fieldRepo.count()
+    const entity = this.fieldRepo.create({
+      id: `FIELD-${String(count + 1).padStart(3, '0')}-${Date.now().toString().slice(-3)}`,
       name: dto.name,
       code: dto.code,
       category: dto.category,
-      categoryName: categoryNames[dto.category] || dto.category,
+      categoryName: CATEGORY_NAMES[dto.category] || dto.category,
       type: dto.type,
       description: dto.description,
       isSystem: dto.isSystem !== undefined ? dto.isSystem : false,
-      options: [],
-      updatedAt: new Date().toISOString().replace('T', ' ').slice(0, 19),
-    }
-
-    this.fields.push(newField)
-    return newField
+    })
+    const saved = await this.fieldRepo.save(entity)
+    return this.toFieldDef(saved, [])
   }
 
-  update(id: string, dto: UpdateFieldDto): FieldDefinition {
-    const field = this.findOne(id)
-    const categoryNames: Record<string, string> = {
-      charter: '包车与运力',
-      driver: '司导人才',
-      finance: '跨境资金',
-      system: '系统通用',
-    }
+  async update(id: string, dto: UpdateFieldDto): Promise<FieldDefinition> {
+    const field = await this.fieldRepo.findOne({ where: { id } })
+    if (!field) throw new NotFoundException(`Field with ID ${id} not found`)
 
     Object.assign(field, {
       ...dto,
-      categoryName: categoryNames[dto.category] || dto.category,
-      updatedAt: new Date().toISOString().replace('T', ' ').slice(0, 19),
+      categoryName: CATEGORY_NAMES[dto.category] || dto.category,
     })
-    return field
+    const saved = await this.fieldRepo.save(field)
+    const options = await this.optionRepo.find({ where: { fieldId: id }, order: { sort: 'ASC' } })
+    return this.toFieldDef(saved, options)
   }
 
-  delete(id: string): boolean {
-    const field = this.findOne(id)
+  async delete(id: string): Promise<boolean> {
+    const field = await this.fieldRepo.findOne({ where: { id } })
+    if (!field) throw new NotFoundException(`Field with ID ${id} not found`)
     if (field.isSystem) {
       throw new BadRequestException('系统内置核心字典禁止删除')
     }
-    this.fields = this.fields.filter((f) => f.id !== id)
+    await this.optionRepo.delete({ fieldId: id })
+    await this.fieldRepo.delete({ id })
     return true
   }
 
-  // Option Operations
-  addOption(fieldId: string, dto: CreateOptionDto): FieldOptionItem {
-    const field = this.findOne(fieldId)
-    const newOption: FieldOptionItem = {
-      id: `OPT-${Date.now().toString().slice(-4)}`,
+  async addOption(fieldId: string, dto: CreateOptionDto): Promise<FieldOptionItem> {
+    const field = await this.fieldRepo.findOne({ where: { id: fieldId } })
+    if (!field) throw new NotFoundException(`Field with ID ${fieldId} not found`)
+
+    const currentOpts = await this.optionRepo.find({ where: { fieldId } })
+    if (dto.isDefault) {
+      await this.optionRepo.update({ fieldId }, { isDefault: false })
+    }
+
+    const option = this.optionRepo.create({
+      id: `OPT-${Date.now().toString().slice(-4)}-${Math.floor(Math.random() * 100)}`,
+      fieldId,
       label: dto.label,
       value: dto.value,
       badgeColor: dto.badgeColor || 'blue',
-      sort: dto.sort || field.options.length + 1,
+      sort: dto.sort || currentOpts.length + 1,
       isDefault: dto.isDefault || false,
       enabled: dto.enabled !== undefined ? dto.enabled : true,
       remark: dto.remark || '',
-    }
-
-    if (newOption.isDefault) {
-      field.options.forEach((opt) => (opt.isDefault = false))
-    }
-
-    field.options.push(newOption)
-    field.updatedAt = new Date().toISOString().replace('T', ' ').slice(0, 19)
-    return newOption
+    })
+    const saved = await this.optionRepo.save(option)
+    return this.toOptionItem(saved)
   }
 
-  updateOption(
-    fieldId: string,
-    optionId: string,
-    dto: UpdateOptionDto,
-  ): FieldOptionItem {
-    const field = this.findOne(fieldId)
-    const option = field.options.find((opt) => opt.id === optionId)
+  async updateOption(fieldId: string, optionId: string, dto: UpdateOptionDto): Promise<FieldOptionItem> {
+    const option = await this.optionRepo.findOne({ where: { id: optionId, fieldId } })
     if (!option) {
       throw new NotFoundException(`Option with ID ${optionId} not found in field`)
     }
-
+    if (dto.isDefault) {
+      await this.optionRepo.update({ fieldId }, { isDefault: false })
+    }
     Object.keys(dto).forEach((key) => {
       if ((dto as any)[key] !== undefined) {
         (option as any)[key] = (dto as any)[key]
       }
     })
-    if (dto.isDefault) {
-      field.options.forEach((opt) => {
-        if (opt.id !== optionId) opt.isDefault = false
-      })
-    }
-
-    field.updatedAt = new Date().toISOString().replace('T', ' ').slice(0, 19)
-    return option
+    const saved = await this.optionRepo.save(option)
+    return this.toOptionItem(saved)
   }
 
-  deleteOption(fieldId: string, optionId: string): boolean {
-    const field = this.findOne(fieldId)
-    field.options = field.options.filter((opt) => opt.id !== optionId)
-    field.updatedAt = new Date().toISOString().replace('T', ' ').slice(0, 19)
+  async deleteOption(fieldId: string, optionId: string): Promise<boolean> {
+    await this.optionRepo.delete({ id: optionId, fieldId })
     return true
   }
 
-  toggleOptionStatus(fieldId: string, optionId: string): FieldOptionItem {
-    const field = this.findOne(fieldId)
-    const option = field.options.find((opt) => opt.id === optionId)
+  async toggleOptionStatus(fieldId: string, optionId: string): Promise<FieldOptionItem> {
+    const option = await this.optionRepo.findOne({ where: { id: optionId, fieldId } })
     if (!option) throw new NotFoundException('Option not found')
     option.enabled = !option.enabled
-    field.updatedAt = new Date().toISOString().replace('T', ' ').slice(0, 19)
-    return option
+    const saved = await this.optionRepo.save(option)
+    return this.toOptionItem(saved)
   }
 }

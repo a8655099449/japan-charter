@@ -1,14 +1,17 @@
-import { Injectable, NotFoundException } from '@nestjs/common'
+import { Injectable, NotFoundException, OnModuleInit } from '@nestjs/common'
+import { InjectRepository } from '@nestjs/typeorm'
+import { Repository } from 'typeorm'
 import * as fs from 'fs'
 import * as path from 'path'
-import { ProductRoute } from './entities/product.entity.js'
+import { ProductEntity, ProductRoute } from './entities/product.entity.js'
 import { CreateProductDto, UpdateProductDto, QueryProductDto } from './dto/product.dto.js'
 
 @Injectable()
-export class ProductsService {
-  constructor() {
-    this.loadProducts()
-  }
+export class ProductsService implements OnModuleInit {
+  constructor(
+    @InjectRepository(ProductEntity)
+    private readonly productRepo: Repository<ProductEntity>
+  ) {}
 
   private get dataDir() {
     return path.resolve(process.cwd(), 'data')
@@ -18,24 +21,43 @@ export class ProductsService {
     return path.join(this.dataDir, 'products.json')
   }
 
-  private loadProducts() {
-    try {
-      if (fs.existsSync(this.productsFile)) {
-        const data = JSON.parse(fs.readFileSync(this.productsFile, 'utf-8'))
-        if (Array.isArray(data) && data.length > 0) {
-          const isOnlyLegacyTest = data.length === 1 && (data[0].title?.includes('测试') || data[0].id?.includes('test'))
-          if (!isOnlyLegacyTest) {
-            this.products = data
-            return
+  async onModuleInit() {
+    const count = await this.productRepo.count()
+    if (count === 0) {
+      let seedList: ProductRoute[] = []
+      try {
+        if (fs.existsSync(this.productsFile)) {
+          const data = JSON.parse(fs.readFileSync(this.productsFile, 'utf-8'))
+          if (Array.isArray(data) && data.length > 0) {
+            seedList = data
           }
         }
+      } catch (e) {
+        console.warn('[ProductsService] 读取历史 products.json 失败，使用默认种子:', e)
       }
-      this.products = this.getDefaultSeedProducts()
-      this.saveProducts()
-    } catch (e) {
-      console.warn('[ProductsService] 加载持久化商品数据异常，使用预置数据:', e)
-      this.products = this.getDefaultSeedProducts()
-      this.saveProducts()
+      if (seedList.length === 0) {
+        seedList = this.getDefaultSeedProducts()
+      }
+      await this.productRepo.save(seedList)
+    }
+  }
+
+  private toRoute(entity: ProductEntity): ProductRoute {
+    return {
+      ...entity,
+      originalPrice: Number(entity.originalPrice),
+      discountRate: Number(entity.discountRate),
+      memberPrice: Number(entity.memberPrice),
+      overtimeRate: Number(entity.overtimeRate),
+      extraKmRate: Number(entity.extraKmRate),
+      categoryCodes: entity.categoryCodes || [],
+      images: entity.images || [],
+      vehicleModels: entity.vehicleModels || [],
+      amenities: entity.amenities || [],
+      highlights: entity.highlights || [],
+      itinerary: entity.itinerary || [],
+      priceIncluded: entity.priceIncluded || [],
+      priceExcluded: entity.priceExcluded || [],
     }
   }
 
@@ -460,20 +482,9 @@ export class ProductsService {
       }
 ]
   }
-  private saveProducts() {
-    try {
-      if (!fs.existsSync(this.dataDir)) fs.mkdirSync(this.dataDir, { recursive: true })
-      fs.writeFileSync(this.productsFile, JSON.stringify(this.products, null, 2), 'utf-8')
-    } catch (e) {
-      console.error('[ProductsService] 持久化商品数据失败:', e)
-    }
-  }
-
-  // 线路商品存储 (清空所有虚拟假数据，支持用户后台自己真实配置与磁盘持久化)
-  private products: ProductRoute[] = []
-
-  findAll(query: QueryProductDto): ProductRoute[] {
-    let list = this.products
+  async findAll(query: QueryProductDto): Promise<ProductRoute[]> {
+    const rows = await this.productRepo.find({ order: { sortOrder: 'ASC' } })
+    let list = rows.map((r) => this.toRoute(r))
 
     if (query.category && query.category !== 'all') {
       const cat = query.category
@@ -490,30 +501,32 @@ export class ProductsService {
         (p) =>
           p.title.toLowerCase().includes(kw) ||
           p.destinationCity.toLowerCase().includes(kw) ||
-          p.departureCity.toLowerCase().includes(kw),
+          p.departureCity.toLowerCase().includes(kw)
       )
     }
 
-    return list.sort((a, b) => a.sortOrder - b.sortOrder)
+    return list
   }
 
-  findOne(id: string): ProductRoute {
-    const item = this.products.find((p) => p.id === id)
+  async findOne(id: string): Promise<ProductRoute> {
+    const item = await this.productRepo.findOne({ where: { id } })
     if (!item) throw new NotFoundException(`商品线路 ${id} 未找到`)
-    return item
+    return this.toRoute(item)
   }
 
-  create(dto: CreateProductDto): ProductRoute {
+  async create(dto: CreateProductDto): Promise<ProductRoute> {
     const isDiscount = dto.isMemberDiscount ?? true
-    const rate = dto.discountRate ?? 0.80
+    const rate = dto.discountRate ?? 0.8
     const calcPrice = (price: number, r: number, disc: boolean) => {
       if (!disc) return price
       const val = price * r
       return val < 1 ? Number(val.toFixed(2)) : Math.round(val)
     }
     const memberPrice = calcPrice(dto.originalPrice, rate, isDiscount)
+    const count = await this.productRepo.count()
+    const today = new Date().toISOString().split('T')[0]
 
-    const newProduct: ProductRoute = {
+    const entity = this.productRepo.create({
       id: `PRD-${Date.now().toString(36).toUpperCase()}`,
       title: dto.title,
       subTitle: dto.subTitle || '',
@@ -540,25 +553,23 @@ export class ProductsService {
       priceExcluded: dto.priceExcluded || ['个人餐饮门票'],
       cancelPolicy: dto.cancelPolicy || '出发前48小时免费取消。',
       status: dto.status || 'active',
-      sortOrder: dto.sortOrder ?? (this.products.length + 1),
+      sortOrder: dto.sortOrder ?? count + 1,
       isHotRecommend: dto.isHotRecommend ?? true,
-      createdAt: new Date().toISOString().split('T')[0],
-      updatedAt: new Date().toISOString().split('T')[0],
-    }
+      createdAt: today,
+      updatedAt: today,
+    })
 
-    this.products.push(newProduct)
-    this.saveProducts()
-    return newProduct
+    const saved = await this.productRepo.save(entity)
+    return this.toRoute(saved)
   }
 
-  update(id: string, dto: UpdateProductDto): ProductRoute {
-    const idx = this.products.findIndex((p) => p.id === id)
-    if (idx === -1) throw new NotFoundException(`商品线路 ${id} 未找到`)
+  async update(id: string, dto: UpdateProductDto): Promise<ProductRoute> {
+    const current = await this.productRepo.findOne({ where: { id } })
+    if (!current) throw new NotFoundException(`商品线路 ${id} 未找到`)
 
-    const current = this.products[idx]
-    const originalPrice = dto.originalPrice ?? current.originalPrice
+    const originalPrice = dto.originalPrice ?? Number(current.originalPrice)
     const isDiscount = dto.isMemberDiscount ?? current.isMemberDiscount
-    const rate = dto.discountRate ?? current.discountRate ?? 0.80
+    const rate = dto.discountRate ?? Number(current.discountRate ?? 0.8)
     const calcPrice = (price: number, r: number, disc: boolean) => {
       if (!disc) return price
       const val = price * r
@@ -566,41 +577,40 @@ export class ProductsService {
     }
     const memberPrice = calcPrice(originalPrice, rate, isDiscount)
 
-    this.products[idx] = {
-      ...current,
+    Object.assign(current, {
       ...dto,
       originalPrice,
       isMemberDiscount: isDiscount,
       discountRate: rate,
       memberPrice,
       updatedAt: new Date().toISOString().split('T')[0],
-    }
+    })
 
-    this.saveProducts()
-    return this.products[idx]
+    const saved = await this.productRepo.save(current)
+    return this.toRoute(saved)
   }
 
-  remove(id: string): { success: boolean } {
-    const idx = this.products.findIndex((p) => p.id === id)
-    if (idx === -1) throw new NotFoundException(`商品线路 ${id} 未找到`)
-    this.products.splice(idx, 1)
-    this.saveProducts()
+  async remove(id: string): Promise<{ success: boolean }> {
+    const res = await this.productRepo.delete({ id })
+    if (!res.affected) throw new NotFoundException(`商品线路 ${id} 未找到`)
     return { success: true }
   }
 
-  toggleStatus(id: string): ProductRoute {
-    const product = this.findOne(id)
+  async toggleStatus(id: string): Promise<ProductRoute> {
+    const product = await this.productRepo.findOne({ where: { id } })
+    if (!product) throw new NotFoundException(`商品线路 ${id} 未找到`)
     product.status = product.status === 'active' ? 'draft' : 'active'
     product.updatedAt = new Date().toISOString().split('T')[0]
-    this.saveProducts()
-    return product
+    const saved = await this.productRepo.save(product)
+    return this.toRoute(saved)
   }
 
-  toggleRecommend(id: string): ProductRoute {
-    const product = this.findOne(id)
+  async toggleRecommend(id: string): Promise<ProductRoute> {
+    const product = await this.productRepo.findOne({ where: { id } })
+    if (!product) throw new NotFoundException(`商品线路 ${id} 未找到`)
     product.isHotRecommend = !product.isHotRecommend
     product.updatedAt = new Date().toISOString().split('T')[0]
-    this.saveProducts()
-    return product
+    const saved = await this.productRepo.save(product)
+    return this.toRoute(saved)
   }
 }

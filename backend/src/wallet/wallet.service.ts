@@ -1,4 +1,6 @@
-import { Injectable, NotFoundException, BadRequestException, ForbiddenException } from '@nestjs/common'
+import { Injectable, NotFoundException, BadRequestException, ForbiddenException, OnModuleInit } from '@nestjs/common'
+import { InjectRepository } from '@nestjs/typeorm'
+import { DataSource, Repository } from 'typeorm'
 import * as fs from 'fs'
 import * as path from 'path'
 import {
@@ -6,6 +8,10 @@ import {
   RechargeTier,
   DiscountTier,
   WalletTransaction,
+  WalletEntity,
+  WalletTransactionEntity,
+  RechargeTierEntity,
+  DiscountTierEntity,
 } from './entities/wallet.entity.js'
 import { CreateRechargeDto, MockPayDto, DeductWalletDto, RefundOrderDto } from './dto/recharge.dto.js'
 import { UsersService } from '../users/users.service.js'
@@ -14,15 +20,24 @@ import { WechatPayService } from './wechat-pay.service.js'
 import { MessagesService } from '../messages/messages.service.js'
 
 @Injectable()
-export class WalletService {
+export class WalletService implements OnModuleInit {
+  private dbSyncQueue: Promise<void> = Promise.resolve()
+
   constructor(
+    @InjectRepository(WalletEntity)
+    private readonly walletRepo: Repository<WalletEntity>,
+    @InjectRepository(WalletTransactionEntity)
+    private readonly txRepo: Repository<WalletTransactionEntity>,
+    @InjectRepository(RechargeTierEntity)
+    private readonly tierRepo: Repository<RechargeTierEntity>,
+    @InjectRepository(DiscountTierEntity)
+    private readonly discountTierRepo: Repository<DiscountTierEntity>,
+    private readonly dataSource: DataSource,
     private readonly usersService: UsersService,
     private readonly mailService: MailService,
     private readonly wechatPayService: WechatPayService,
     private readonly messagesService: MessagesService,
-  ) {
-    this.loadData()
-  }
+  ) {}
 
   private get dataDir() {
     return path.resolve(process.cwd(), 'data')
@@ -36,7 +51,7 @@ export class WalletService {
     return path.join(this.dataDir, 'transactions.json')
   }
 
-    private get discountTiersFile() {
+  private get discountTiersFile() {
     return path.join(this.dataDir, 'discount_tiers.json')
   }
 
@@ -44,76 +59,161 @@ export class WalletService {
     return path.join(this.dataDir, 'topup_tiers.json')
   }
 
-  private loadData() {
+  private enqueueDbSync(fn: () => Promise<void>) {
+    this.dbSyncQueue = this.dbSyncQueue
+      .then(fn)
+      .catch((err) => console.error('[WalletService] MySQL 异步落盘异常:', err))
+  }
+
+  private normalizeWallet(w: any): WalletItem {
+    return {
+      ...w,
+      balance: Number(w.balance ?? 0),
+      baseBalance: Number(w.baseBalance ?? 0),
+      bonusBalance: Number(w.bonusBalance ?? 0),
+      totalRecharged: Number(w.totalRecharged ?? 0),
+      totalBonus: Number(w.totalBonus ?? 0),
+      totalConsumed: Number(w.totalConsumed ?? 0),
+      discountRate: Number(w.discountRate ?? 1),
+      inviteCount: Number(w.inviteCount ?? 0),
+    }
+  }
+
+  private normalizeTx(t: any): WalletTransaction {
+    const extra = t.extraData && typeof t.extraData === 'object' ? t.extraData : {}
+    const { extraData: _ed, ...rest } = t
+    return {
+      ...extra,
+      ...rest,
+      amount: Number(t.amount ?? 0),
+      bonusAmount: Number(t.bonusAmount ?? 0),
+      balanceAfter: Number(t.balanceAfter ?? 0),
+      refundAmount: t.refundAmount !== undefined && t.refundAmount !== null ? Number(t.refundAmount) : undefined,
+    }
+  }
+
+  private toTxEntity(t: WalletTransaction): Partial<WalletTransactionEntity> {
+    const knownKeys = new Set([
+      'id', 'orderNo', 'userId', 'username', 'userName', 'type', 'title', 'serviceTitle',
+      'amount', 'bonusAmount', 'balanceAfter', 'currency', 'paymentMethod', 'status',
+      'note', 'createdAt', 'completedAt', 'refundStatus', 'refundAmount', 'refundTime',
+      'refundReason', 'outRefundNo', 'wxRefundId', 'isRealPay',
+    ])
+    const extraData: Record<string, any> = {}
+    for (const [k, v] of Object.entries(t as any)) {
+      if (!knownKeys.has(k) && v !== undefined) {
+        extraData[k] = v
+      }
+    }
+    return {
+      id: t.id,
+      orderNo: t.orderNo,
+      userId: t.userId,
+      username: t.username || '',
+      userName: t.userName || '',
+      type: t.type,
+      title: t.title,
+      serviceTitle: t.serviceTitle,
+      amount: Number(t.amount ?? 0),
+      bonusAmount: Number(t.bonusAmount ?? 0),
+      balanceAfter: Number(t.balanceAfter ?? 0),
+      currency: t.currency || 'CNY',
+      paymentMethod: t.paymentMethod || 'wechat_pay',
+      status: t.status || 'pending',
+      note: t.note,
+      createdAt: t.createdAt,
+      completedAt: t.completedAt,
+      refundStatus: t.refundStatus,
+      refundAmount: t.refundAmount,
+      refundTime: t.refundTime,
+      refundReason: t.refundReason,
+      outRefundNo: t.outRefundNo,
+      wxRefundId: t.wxRefundId,
+      isRealPay: t.isRealPay,
+      extraData: Object.keys(extraData).length > 0 ? extraData : undefined,
+    }
+  }
+
+  async onModuleInit() {
     try {
-      if (fs.existsSync(this.walletsFile)) {
-        const raw = fs.readFileSync(this.walletsFile, 'utf-8')
-        const entries: [string, WalletItem][] = JSON.parse(raw)
-        this.wallets = new Map(entries)
-      } else {
-        this.wallets = new Map()
+      // 1. 钱包会员表
+      let dbWallets = await this.walletRepo.find()
+      if (dbWallets.length === 0 && fs.existsSync(this.walletsFile)) {
+        const entries: [string, WalletItem][] = JSON.parse(fs.readFileSync(this.walletsFile, 'utf-8'))
+        const items = entries.map(([, w]) => this.normalizeWallet(w))
+        if (items.length > 0) {
+          await this.walletRepo.save(items)
+          dbWallets = await this.walletRepo.find()
+        }
       }
-      if (fs.existsSync(this.transactionsFile)) {
-        const raw = fs.readFileSync(this.transactionsFile, 'utf-8')
-        this.transactions = JSON.parse(raw)
-      } else {
-        this.transactions = []
-      }
-      if (fs.existsSync(this.tiersFile)) {
-        const raw = fs.readFileSync(this.tiersFile, 'utf-8')
-        const loaded = JSON.parse(raw)
+      this.wallets = new Map(dbWallets.map((w) => [w.userId, this.normalizeWallet(w)]))
+
+      // 2. 交易流水表
+      let dbTxs = await this.txRepo.find({ order: { createdAt: 'DESC' } })
+      if (dbTxs.length === 0 && fs.existsSync(this.transactionsFile)) {
+        const loaded: WalletTransaction[] = JSON.parse(fs.readFileSync(this.transactionsFile, 'utf-8'))
         if (Array.isArray(loaded) && loaded.length > 0) {
-          this.tiers = loaded
+          const entities = loaded.map((t) => this.toTxEntity(t))
+          await this.txRepo.save(entities)
+          dbTxs = await this.txRepo.find({ order: { createdAt: 'DESC' } })
         }
       }
-      // 业务规范：充值不需要再送金额，充多少就是多少；确保所有档位 bonus 均为 0
-      let tiersChanged = false
-      for (const t of this.tiers) {
-        if (t.bonus !== 0) {
-          t.bonus = 0
-          tiersChanged = true
+      this.transactions = dbTxs.map((t) => this.normalizeTx(t))
+
+      // 3. 充值档位表
+      let dbTiers = await this.tierRepo.find({ order: { sortOrder: 'ASC' } })
+      if (dbTiers.length === 0) {
+        let seedTiers = this.tiers
+        if (fs.existsSync(this.tiersFile)) {
+          const loaded = JSON.parse(fs.readFileSync(this.tiersFile, 'utf-8'))
+          if (Array.isArray(loaded) && loaded.length > 0) seedTiers = loaded
         }
-        if (t.tag && t.tag.includes('赠')) {
-          t.tag = t.tag.replace(/ · 赠\d+%/g, '').replace(/赠\d+%/g, '')
-          tiersChanged = true
-        }
-        if (t.description && t.description.includes('赠')) {
-          t.description = t.description.replace(/，?赠\s*[\d,]+\s*元[^，。]*/g, '')
-          tiersChanged = true
-        }
-        if (Array.isArray(t.benefits)) {
-          t.benefits = t.benefits.filter((b) => !b.includes('赠') && !b.includes('礼遇赠金'))
-        }
+        await this.tierRepo.save(seedTiers)
+        dbTiers = await this.tierRepo.find({ order: { sortOrder: 'ASC' } })
       }
-      if (tiersChanged || !fs.existsSync(this.tiersFile)) {
-        this.saveTiers()
-      }
-      if (fs.existsSync(this.discountTiersFile)) {
-        const raw = fs.readFileSync(this.discountTiersFile, 'utf-8')
-        const loaded = JSON.parse(raw)
-        if (Array.isArray(loaded) && loaded.length > 0) {
-          this.discountTiers = loaded
+      this.tiers = dbTiers.map((t) => ({
+        ...t,
+        amount: Number(t.amount),
+        bonus: 0,
+        benefits: (t.benefits || []).filter((b) => !b.includes('赠') && !b.includes('礼遇赠金')),
+      }))
+
+      // 4. 折扣档位表
+      let dbDiscounts = await this.discountTierRepo.find({ order: { sortOrder: 'ASC' } })
+      if (dbDiscounts.length === 0) {
+        let seedDiscounts: DiscountTier[] = []
+        if (fs.existsSync(this.discountTiersFile)) {
+          const loaded = JSON.parse(fs.readFileSync(this.discountTiersFile, 'utf-8'))
+          if (Array.isArray(loaded) && loaded.length > 0) seedDiscounts = loaded
         }
-      } else {
-        this.saveDiscountTiers()
+        if (seedDiscounts.length === 0) {
+          seedDiscounts = this.getDefaultDiscountTiers()
+        }
+        await this.discountTierRepo.save(seedDiscounts)
+        dbDiscounts = await this.discountTierRepo.find({ order: { sortOrder: 'ASC' } })
       }
+      this.discountTiers = dbDiscounts.map((d) => ({
+        ...d,
+        minRechargeAmount: Number(d.minRechargeAmount),
+        discount: Number(d.discount),
+      }))
+      console.log(`[WalletService] MySQL 初始化完成: 会员=${this.wallets.size}, 流水=${this.transactions.length}, 充值档=${this.tiers.length}, 折扣档=${this.discountTiers.length}`)
     } catch (e) {
-      console.warn('[WalletService] 加载持久化会员数据异常，初始化为空数据:', e)
-      this.wallets = new Map()
-      this.transactions = []
+      console.error('[WalletService] MySQL 初始化加载失败:', e)
     }
   }
 
   saveData() {
-    try {
-      if (!fs.existsSync(this.dataDir)) {
-        fs.mkdirSync(this.dataDir, { recursive: true })
+    const walletsSnapshot = Array.from(this.wallets.values()).map((w) => this.normalizeWallet(w))
+    const txSnapshot = this.transactions.map((t) => this.toTxEntity(t))
+    this.enqueueDbSync(async () => {
+      if (walletsSnapshot.length > 0) {
+        await this.walletRepo.save(walletsSnapshot)
       }
-      fs.writeFileSync(this.walletsFile, JSON.stringify(Array.from(this.wallets.entries()), null, 2), 'utf-8')
-      fs.writeFileSync(this.transactionsFile, JSON.stringify(this.transactions, null, 2), 'utf-8')
-    } catch (e) {
-      console.error('[WalletService] 持久化会员数据失败:', e)
-    }
+      if (txSnapshot.length > 0) {
+        await this.txRepo.save(txSnapshot)
+      }
+    })
   }
 
   // 尊享充值档位预置
@@ -215,12 +315,12 @@ export class WalletService {
   > = new Map()
 
   private saveTiers() {
-    try {
-      if (!fs.existsSync(this.dataDir)) fs.mkdirSync(this.dataDir, { recursive: true })
-      fs.writeFileSync(this.tiersFile, JSON.stringify(this.tiers, null, 2), 'utf-8')
-    } catch (e) {
-      console.error('[WalletService] 持久化储值档位失败:', e)
-    }
+    const tiersSnapshot = [...this.tiers]
+    this.enqueueDbSync(async () => {
+      if (tiersSnapshot.length > 0) {
+        await this.tierRepo.save(tiersSnapshot)
+      }
+    })
   }
 
   // 获取启用的储值尊享档位
@@ -283,7 +383,9 @@ export class WalletService {
       throw new NotFoundException(`未找到对应档位 (ID: ${id})`)
     }
     this.tiers.splice(idx, 1)
-    this.saveTiers()
+    this.enqueueDbSync(async () => {
+      await this.tierRepo.delete({ id })
+    })
     return { success: true }
   }
 
@@ -302,14 +404,8 @@ export class WalletService {
     const existing = this.wallets.get(userId)
     if (existing) return this.enrichWalletDiscount(existing)
 
-    // 若无钱包，尝试查询用户并初始化
-    let userName = 'VIP 贵宾会员'
-    let username = 'guest'
-    try {
-      const user = this.usersService.findOne(userId)
-      userName = user.name
-      username = user.username
-    } catch {}
+    const userName = 'VIP 贵宾会员'
+    const username = 'guest'
 
     const newWallet: WalletItem = {
       userId,
@@ -540,6 +636,85 @@ export class WalletService {
   }
 
   /**
+   * 原子化入账（MySQL 事务 + 行级悲观锁 + 订单幂等保护），防止微信异步回调与前端轮询并发重复加款
+   */
+  private async settleSuccessOrderWithLock(
+    orderNo: string,
+    note: string
+  ): Promise<{ settled: boolean; amount: number; wallet: WalletItem; tx: WalletTransaction } | null> {
+    const nowStr = new Date().toISOString().replace('T', ' ').substring(0, 19)
+
+    const memTx = this.transactions.find((t) => t.orderNo === orderNo)
+    if (memTx) {
+      await this.txRepo.save(this.toTxEntity(memTx))
+      const memWallet = this.wallets.get(memTx.userId)
+      if (memWallet) {
+        const existsW = await this.walletRepo.findOne({ where: { userId: memTx.userId } })
+        if (!existsW) {
+          await this.walletRepo.save(this.normalizeWallet(memWallet))
+        }
+      }
+    }
+
+    const result = await this.dataSource.transaction(async (manager) => {
+      const txEntity = await manager
+        .createQueryBuilder(WalletTransactionEntity, 'tx')
+        .setLock('pessimistic_write')
+        .where('tx.orderNo = :orderNo', { orderNo })
+        .getOne()
+
+      if (!txEntity) return null
+      if (txEntity.status === 'success') {
+        const wEntity = await manager.findOne(WalletEntity, { where: { userId: txEntity.userId } })
+        const walletItem = wEntity ? this.normalizeWallet(wEntity) : this.getWallet(txEntity.userId)
+        return { settled: false, amount: Number(txEntity.amount), wallet: walletItem, tx: this.normalizeTx(txEntity) }
+      }
+
+      const wEntity = await manager
+        .createQueryBuilder(WalletEntity, 'w')
+        .setLock('pessimistic_write')
+        .where('w.userId = :userId', { userId: txEntity.userId })
+        .getOne()
+
+      const pendingOrder = this.pendingOrders.get(orderNo)
+      const amount = Number(pendingOrder ? pendingOrder.amount : txEntity.amount)
+      const bonus = Number(pendingOrder ? pendingOrder.bonus : txEntity.bonusAmount || 0)
+
+      const walletItem = wEntity ? this.normalizeWallet(wEntity) : this.getWallet(txEntity.userId)
+      walletItem.baseBalance += amount
+      walletItem.bonusBalance += bonus
+      walletItem.balance = walletItem.baseBalance + walletItem.bonusBalance
+      walletItem.totalRecharged += amount
+      walletItem.totalBonus += bonus
+      walletItem.updatedAt = nowStr.split(' ')[0]
+
+      await manager.save(WalletEntity, walletItem)
+
+      txEntity.status = 'success'
+      txEntity.balanceAfter = walletItem.balance
+      txEntity.completedAt = nowStr
+      txEntity.isRealPay = true
+      txEntity.note = note
+      await manager.save(WalletTransactionEntity, txEntity)
+
+      return { settled: true, amount, wallet: walletItem, tx: this.normalizeTx(txEntity) }
+    })
+
+    if (result) {
+      this.wallets.set(result.wallet.userId, result.wallet)
+      const idx = this.transactions.findIndex((t) => t.orderNo === orderNo)
+      if (idx !== -1) {
+        this.transactions[idx] = result.tx
+      } else {
+        this.transactions.unshift(result.tx)
+      }
+      this.pendingOrders.delete(orderNo)
+    }
+
+    return result
+  }
+
+  /**
    * 微信支付异步回调通知处理
    */
   async handleWechatPayNotify(body: any): Promise<{ code: string; message: string }> {
@@ -555,40 +730,21 @@ export class WalletService {
       const tradeState = decrypted.trade_state
 
       if (tradeState === 'SUCCESS') {
-        const tx = this.transactions.find((t) => t.orderNo === orderNo)
-        if (tx && tx.status !== 'success') {
-          const pendingOrder = this.pendingOrders.get(orderNo)
-          const amount = pendingOrder ? pendingOrder.amount : tx.amount
-          const bonus = pendingOrder ? pendingOrder.bonus : tx.bonusAmount || 0
-          const wallet = this.getWallet(tx.userId)
-
-          const nowStr = new Date().toISOString().replace('T', ' ').substring(0, 19)
-          wallet.baseBalance += amount
-          wallet.bonusBalance += bonus
-          wallet.balance = wallet.baseBalance + wallet.bonusBalance
-          wallet.totalRecharged += amount
-          wallet.totalBonus += bonus
-          wallet.updatedAt = nowStr.split(' ')[0]
-
-          tx.status = 'success'
-          tx.balanceAfter = wallet.balance
-          tx.completedAt = nowStr
-          tx.isRealPay = true
-          tx.note = `微信官方支付到账 (流水号: ${decrypted.transaction_id || 'WX'})`
-
-          this.pendingOrders.delete(orderNo)
-          this.saveData()
-
-          this.messagesService.createMessage({
-            userId: tx.userId,
+        const res = await this.settleSuccessOrderWithLock(
+          orderNo,
+          `微信官方支付到账 (流水号: ${decrypted.transaction_id || 'WX'})`
+        )
+        if (res && res.settled) {
+          const enrichedWallet = this.enrichWalletDiscount(res.wallet)
+          await this.messagesService.createMessage({
+            userId: res.tx.userId,
             type: 'recharge',
             title: '微信充值到账通知',
-            content: `微信支付实收 ¥${amount.toLocaleString()} 元已成功到账！储值本金已实时入账并计入累计成长值。当前会籍：${wallet.tierName || '正式会员'}${wallet.discountRate < 1 ? `，专享 ${(wallet.discountRate * 10).toFixed(1)} 折优惠` : ''}。`,
-            amount,
+            content: `微信支付实收 ¥${res.amount.toLocaleString()} 元已成功到账！储值本金已实时入账并计入累计成长值。当前会籍：${enrichedWallet.tierName || '正式会员'}${enrichedWallet.discountRate < 1 ? `，专享 ${(enrichedWallet.discountRate * 10).toFixed(1)} 折优惠` : ''}。`,
+            amount: res.amount,
             orderNo,
           })
-
-          console.log(`[WalletService] 订单 ${orderNo} 微信实收 ¥${amount} 元入账成功！`)
+          console.log(`[WalletService] 订单 ${orderNo} 微信实收 ¥${res.amount} 元入账成功！`)
         }
         return { code: 'SUCCESS', message: '成功' }
       }
@@ -604,9 +760,13 @@ export class WalletService {
    * 主动查询微信支付状态并同步入账
    */
   async syncOrderStatus(orderNo: string): Promise<any> {
-    const tx = this.transactions.find((t) => t.orderNo === orderNo)
+    let tx = this.transactions.find((t) => t.orderNo === orderNo)
     if (!tx) {
-      throw new NotFoundException(`订单 ${orderNo} 不存在`)
+      const dbTx = await this.txRepo.findOne({ where: { orderNo } })
+      if (!dbTx) {
+        throw new NotFoundException(`订单 ${orderNo} 不存在`)
+      }
+      tx = this.normalizeTx(dbTx)
     }
 
     if (tx.status === 'success') {
@@ -620,42 +780,28 @@ export class WalletService {
 
     const wxOrder = await this.wechatPayService.queryOrder(orderNo)
     if (wxOrder && wxOrder.trade_state === 'SUCCESS') {
-      const pendingOrder = this.pendingOrders.get(orderNo)
-      const amount = pendingOrder ? pendingOrder.amount : tx.amount
-      const bonus = pendingOrder ? pendingOrder.bonus : tx.bonusAmount || 0
-      const wallet = this.getWallet(tx.userId)
-
-      const nowStr = new Date().toISOString().replace('T', ' ').substring(0, 19)
-      wallet.baseBalance += amount
-      wallet.bonusBalance += bonus
-      wallet.balance = wallet.baseBalance + wallet.bonusBalance
-      wallet.totalRecharged += amount
-      wallet.totalBonus += bonus
-      wallet.updatedAt = nowStr.split(' ')[0]
-
-      tx.status = 'success'
-      tx.balanceAfter = wallet.balance
-      tx.completedAt = nowStr
-      tx.isRealPay = true
-      tx.note = `微信官方主动同步到账 (单号: ${wxOrder.transaction_id || 'WX'})`
-
-      this.pendingOrders.delete(orderNo)
-      this.saveData()
-
-      this.messagesService.createMessage({
-        userId: tx.userId,
-        type: 'recharge',
-        title: '微信充值到账通知',
-        content: `微信支付实收 ¥${amount.toLocaleString()} 元已成功到账！储值本金已实时入账并计入累计成长值。当前会籍：${wallet.tierName || '正式会员'}${wallet.discountRate < 1 ? `，专享 ${(wallet.discountRate * 10).toFixed(1)} 折优惠` : ''}。`,
-        amount,
+      const res = await this.settleSuccessOrderWithLock(
         orderNo,
-      })
-
-      return {
-        status: 'success',
-        orderNo,
-        wallet,
-        transaction: tx,
+        `微信官方主动同步到账 (单号: ${wxOrder.transaction_id || 'WX'})`
+      )
+      if (res) {
+        const enrichedWallet = this.enrichWalletDiscount(res.wallet)
+        if (res.settled) {
+          await this.messagesService.createMessage({
+            userId: res.tx.userId,
+            type: 'recharge',
+            title: '微信充值到账通知',
+            content: `微信支付实收 ¥${res.amount.toLocaleString()} 元已成功到账！储值本金已实时入账并计入累计成长值。当前会籍：${enrichedWallet.tierName || '正式会员'}${enrichedWallet.discountRate < 1 ? `，专享 ${(enrichedWallet.discountRate * 10).toFixed(1)} 折优惠` : ''}。`,
+            amount: res.amount,
+            orderNo,
+          })
+        }
+        return {
+          status: 'success',
+          orderNo,
+          wallet: enrichedWallet,
+          transaction: res.tx,
+        }
       }
     }
 
@@ -1364,7 +1510,10 @@ export class WalletService {
     // 清理该会员历史交易流水
     this.transactions = this.transactions.filter((tx) => tx.userId !== userId)
 
-    this.saveData()
+    this.enqueueDbSync(async () => {
+      await this.txRepo.delete({ userId })
+      await this.walletRepo.delete({ userId })
+    })
     return {
       success: true,
       message: `已成功注销并彻底删除用户「${member.userName}」的账号数据`,
@@ -1569,61 +1718,65 @@ export class WalletService {
   }
 
 
+  private getDefaultDiscountTiers(): DiscountTier[] {
+    return [
+      {
+        id: 'disc_1000',
+        name: '尊享白银卡档',
+        minRechargeAmount: 1000,
+        discount: 0.95,
+        badge: '9.5折',
+        description: '累计充值满 1,000 元，享受全单 9.5 折专享礼遇',
+        sortOrder: 1,
+        isEnabled: true,
+        createdAt: '2026-10-30',
+      },
+      {
+        id: 'disc_5000',
+        name: '尊享黄金卡档',
+        minRechargeAmount: 5000,
+        discount: 0.92,
+        badge: '9.2折',
+        description: '累计充值满 5,000 元，享受全单 9.2 折专享礼遇',
+        sortOrder: 2,
+        isEnabled: true,
+        createdAt: '2026-10-30',
+      },
+      {
+        id: 'disc_10000',
+        name: '尊享黑金卡档',
+        minRechargeAmount: 10000,
+        discount: 0.88,
+        badge: '8.8折',
+        description: '累计充值满 10,000 元，享受全单 8.8 折黑金专属礼遇',
+        sortOrder: 3,
+        isEnabled: true,
+        createdAt: '2026-10-30',
+      },
+      {
+        id: 'disc_50000',
+        name: '极上名流定制档',
+        minRechargeAmount: 50000,
+        discount: 0.80,
+        badge: '8.0折',
+        description: '累计充值满 50,000 元，享受全单 8.0 折顶级私人出行礼遇',
+        sortOrder: 4,
+        isEnabled: true,
+        createdAt: '2026-10-30',
+      },
+    ]
+  }
+
   private saveDiscountTiers() {
-    try {
-      if (!fs.existsSync(this.dataDir)) fs.mkdirSync(this.dataDir, { recursive: true })
-      if (!this.discountTiers || this.discountTiers.length === 0) {
-        this.discountTiers = [
-          {
-            id: 'disc_1000',
-            name: '尊享白银卡档',
-            minRechargeAmount: 1000,
-            discount: 0.95,
-            badge: '9.5折',
-            description: '累计充值满 1,000 元，享受全单 9.5 折专享礼遇',
-            sortOrder: 1,
-            isEnabled: true,
-            createdAt: '2026-10-30',
-          },
-          {
-            id: 'disc_5000',
-            name: '尊享黄金卡档',
-            minRechargeAmount: 5000,
-            discount: 0.92,
-            badge: '9.2折',
-            description: '累计充值满 5,000 元，享受全单 9.2 折专享礼遇',
-            sortOrder: 2,
-            isEnabled: true,
-            createdAt: '2026-10-30',
-          },
-          {
-            id: 'disc_10000',
-            name: '尊享黑金卡档',
-            minRechargeAmount: 10000,
-            discount: 0.88,
-            badge: '8.8折',
-            description: '累计充值满 10,000 元，享受全单 8.8 折黑金专属礼遇',
-            sortOrder: 3,
-            isEnabled: true,
-            createdAt: '2026-10-30',
-          },
-          {
-            id: 'disc_50000',
-            name: '极上名流定制档',
-            minRechargeAmount: 50000,
-            discount: 0.80,
-            badge: '8.0折',
-            description: '累计充值满 50,000 元，享受全单 8.0 折顶级私人出行礼遇',
-            sortOrder: 4,
-            isEnabled: true,
-            createdAt: '2026-10-30',
-          },
-        ]
-      }
-      fs.writeFileSync(this.discountTiersFile, JSON.stringify(this.discountTiers, null, 2), 'utf-8')
-    } catch (e) {
-      console.error('[WalletService] 持久化折扣档位失败:', e)
+    if (!this.discountTiers || this.discountTiers.length === 0) {
+      this.discountTiers = this.getDefaultDiscountTiers()
     }
+    const snapshot = [...this.discountTiers]
+    this.enqueueDbSync(async () => {
+      if (snapshot.length > 0) {
+        await this.discountTierRepo.save(snapshot)
+      }
+    })
   }
 
   getDiscountTiers(includeDisabled = false): DiscountTier[] {
@@ -1680,7 +1833,9 @@ export class WalletService {
       throw new NotFoundException(`未找到折扣档位 (ID: ${id})`)
     }
     this.discountTiers.splice(idx, 1)
-    this.saveDiscountTiers()
+    this.enqueueDbSync(async () => {
+      await this.discountTierRepo.delete({ id })
+    })
     return { success: true, message: '折扣档位删除成功' }
   }
 
